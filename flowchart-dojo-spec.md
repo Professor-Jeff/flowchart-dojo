@@ -444,14 +444,19 @@ ZOOM, PAN AND SELECTING SEVERAL SHAPES (as built)
   a trackpad pinch, zooms about the pointer. The browser's own zoom keys
   still work when the canvas is not in use.
 - Zoom is a view setting only: it is not saved and not in any link.
-- Pan: drag the empty background, or drag with the middle button; the
+- Pan: hold the space bar and drag, or drag with the middle button; the
   scroll bars and wheel still work. In read-only views and the demo,
   dragging anywhere on the canvas pans. A finger scrolls as before.
+- The canvas has empty room on every side of the chart, so the view can
+  be moved in any direction even when the whole chart fits. The room to
+  the left and above is shaded and holds no shapes: shapes still live at
+  x >= 0, y >= 0, and nothing about saved charts or links changes.
+- Dragging across the empty background draws a box and selects every
+  shape it touches; with Shift held, it adds them to the selection.
 - Ctrl or Cmd with A selects every shape. Shift-click adds a shape to
   the selection or takes it out. Selected shapes drag, nudge with the
   arrow keys and delete together; the group stops at the canvas edge as
   one. A plain click on one shape, or on the background, ends it.
-- There is no drag-a-box selection: dragging the background pans.
 - Zoom and pan work in read-only views; selecting does not.
 
 DEMO PLAYBACK (as built)
