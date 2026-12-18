@@ -62,6 +62,9 @@
   .edge.sel { stroke: var(--sel); stroke-width: 3; }
   .edgehit { fill: none; stroke: transparent; stroke-width: 14; cursor: pointer; }
   .rubber { fill: none; stroke: var(--accent); stroke-width: 2; stroke-dasharray: 6 4; pointer-events: none; }
+  #edHint { position: absolute; z-index: 5; font-size: .84rem; line-height: 1.35; padding: .35rem .55rem; border-radius: 6px; background: #1f2328; color: #fff; box-shadow: 0 4px 12px rgba(0,0,0,.2); pointer-events: none; }
+  #edHint code { font: 12px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; background: rgba(255,255,255,.16); padding: 0 .25rem; border-radius: 3px; white-space: nowrap; }
+  #edHint small { display: block; opacity: .7; margin-top: .15rem; font-size: .78rem; }
   #editor { position: absolute; z-index: 5; font: 13px/17px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; padding: 6px 8px; border: 2px solid var(--accent); border-radius: 6px; resize: none; background: #fff; color: var(--ink); text-align: center; box-shadow: 0 4px 14px rgba(0,0,0,.18); }
   #status { min-height: 1.5rem; margin-top: .5rem; font-size: .92rem; }
   #status.bad { color: var(--bad); }
@@ -273,6 +276,7 @@
       <div id="scroller">
         <svg id="canvas" tabindex="0" role="application" aria-label="Flow chart canvas"></svg>
         <textarea id="editor" hidden maxlength="120" spellcheck="false" autocapitalize="off" autocomplete="off" aria-label="Text of the selected shape"></textarea>
+        <div id="edHint" hidden></div>
       </div>
       <div id="status" aria-live="polite"></div>
       <div id="submitBox" hidden>
@@ -763,6 +767,13 @@ $('testBtn').onclick = function () {
 };
 
 /* ================= typing in a shape ================= */
+/* what may be typed in each shape, shown under the text box while it is open */
+var HINT = {
+  input: 'The <b>variable</b> to read a value into, such as <code>n</code>. For several, use commas: <code>a, b</code>.',
+  output: 'What to write: a variable, text in quotes, or a calculation, such as <code>total</code> or <code>"Sum:", a + b</code>.',
+  process: 'One per line: a variable, an arrow, then its new value, such as <code>total \u2190 total + n</code>. Type <code>&lt;-</code> or <code>=</code> for the arrow.',
+  decision: 'A yes/no question, such as <code>n mod 2 = 0</code> or <code>a &gt;= b</code>. Combine with <code>and</code>, <code>or</code>, <code>not</code>.'
+};
 function openEditor(id) {
   var n = byId(id);
   if (!n || n.kind === 'start' || n.kind === 'end') return;
@@ -774,11 +785,16 @@ function openEditor(id) {
   editor.placeholder = PLACEHOLDER[n.kind];
   editor.style.width = w + 'px'; editor.style.height = h + 'px';
   editor.style.left = Math.max(2, n.x * CELL - w / 2) + 'px'; editor.style.top = Math.max(2, n.y * CELL - h / 2) + 'px';
+  var hint = $('edHint'), hw = Math.max(w, 270);
+  hint.innerHTML = HINT[n.kind] + '<small>' + (n.kind === 'process' ? 'Enter starts a new line. Click away when done, or press Esc to cancel.' : 'Press Enter when done, or Esc to cancel.') + '</small>';
+  hint.style.width = hw + 'px';
+  hint.style.left = Math.max(2, n.x * CELL - hw / 2) + 'px'; hint.style.top = (Math.max(2, n.y * CELL - h / 2) + h + 6) + 'px';
+  hint.hidden = false;
   editor.hidden = false; editor.focus(); editor.select();
 }
 function closeEditor(keep) {
   if (editing === null) return;
-  var n = byId(editing); editing = null; editor.hidden = true;
+  var n = byId(editing); editing = null; editor.hidden = true; $('edHint').hidden = true;
   if (keep && n) {
     n.text = editor.value.replace(/\r\n?/g, '\n').replace(/[\x00-\x09\x0b-\x1f]/g, '').trim().slice(0, LIMITS.nodeText);
     // in a Process box a typed <- becomes a real arrow

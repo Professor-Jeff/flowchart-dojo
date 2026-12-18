@@ -53,6 +53,8 @@ EDITING
   two out-ports, labelled yes and no.
 - Dragging a new arrow from a port that already has one replaces it.
 - Double-click (or double-tap) a node to edit its text.
+  While the text box is open, a hint under it says what that kind of
+  shape accepts, with an example, and how to finish (as built).
 - Select a node or arrow and press Delete, or use an on-screen delete
   button, to remove it. Deleting a node removes its arrows.
 - Undo and redo within the session.
