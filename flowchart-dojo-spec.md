@@ -501,10 +501,11 @@ DEMO PLAYBACK (as built)
 
 FUNCTION BOXES (design; engine built, page not yet)
 ---------------------------------------------------
-Built so far: the engine only (flow-core.js, with tests). The page cannot
-yet make, show or run a box, and links cannot carry one. Build order for
-the rest: the link format, tabs and editing, stepping in the page, "Box
-these shapes", tests on boxes, then sharing.
+Built so far: the engine (flow-core.js) and the link format
+(flow-pack.js), both with tests. The page cannot yet make, show or run a
+box, so no link with a box in it exists yet. Build order for the rest:
+tabs and editing, stepping in the page, "Box these shapes", tests on
+boxes, then sharing.
 
 Engine, as built
 - A chart may carry boxes: chart.boxes = [{ name, desc, nodes, edges }].
@@ -530,6 +531,36 @@ Engine, as built
 - A box can be run and tested on its own with givens and an expected
   result (runBoxTest).
 - Copy as Mermaid still covers the main chart only.
+
+Link format, as built
+- The packed chart field (a=) begins with a flag character. '0' and '1'
+  are the layout used since the start: one chart, as it is or deflated.
+  '2' and '3' are the same pair for a chart that carries boxes. The flag
+  alone says which layout follows, so the link's v field stays 1.
+- A chart without boxes is packed exactly as before, character for
+  character. Every existing link reads as it always did.
+- Boxes layout: the main chart as before, then for each box a separator,
+  its name, its description and its own shapes laid out like a chart's.
+- A box's name and description are kept as typed, including a name the
+  checks would refuse, because a link has to hold work in progress.
+- A box alone, with an empty main chart, uses the same layout. That is
+  what a shared box link will be.
+- Limits: 12 boxes; 60 shapes in the main chart and in each box; 150
+  shapes altogether; a box name of 30 characters and a description of
+  120. The 4,000-character cap on a submission link is unchanged.
+- An older copy of the page still open in a browser tab will call a
+  link with boxes damaged, since it does not know flags '2' and '3'.
+- Measured submission links (assignment link, typical name):
+
+      chart                          shapes   chart a=   SUBMIT
+      Largest of three (max2 box)         8        164      479
+      Factorial (recursive box)           8        161      451
+      Score report (4 boxes)             29        584    1,068
+      12 boxes, 150 shapes (limit)      150        597    1,269
+
+  The last row is repetitive text that deflates unusually well; a real
+  system of that size would be longer. The same task without boxes
+  (Largest of three) is 420.
 
 The design, as discussed:
 
@@ -621,8 +652,8 @@ Links
   charts (main chart plus boxes, each box with its name, description,
   givens and result) where version 1 holds exactly one. Version 1 links
   keep working.
-- The 4,000-character cap on a submission link stays. Whether the
-  60-shape limit applies per chart or to the whole link is open.
+- The 4,000-character cap on a submission link stays. The 60-shape
+  limit applies to each chart, with 150 for the whole link (as built).
 
 Sharing boxes (later, after boxes themselves)
 - The aim is for students to share boxes through Canvas and build
@@ -651,7 +682,6 @@ Decided
 
 Open
 - The exact rule for which selections can be boxed.
-- Shape limit per chart or per link.
 - The notation for the givens and the result (the wording "Given" and
   "Result", and whether the result may be a calculation or only a
   variable).

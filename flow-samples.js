@@ -153,7 +153,67 @@ function fullPrompt() {
   return { title: 'An assignment with the longest prompt allowed', text: text.slice(0, 800).trim(), tests: tests };
 }
 
+/* ---- charts that carry function boxes ---- */
+function asBox(name, desc, c) { var b = c.done(); return { name: name, desc: desc, nodes: b.nodes, edges: b.edges }; }
+function max2Box() {
+  var c = builder(), s = c.N('start', 'a, b', 14, 2), d = c.N('decision', 'a >= b', 14, 8), ea = c.N('end', 'a', 6, 14), eb = c.N('end', 'b', 22, 14);
+  c.E(s, d); c.E(d, ea, 0); c.E(d, eb, 1);
+  return asBox('max2', 'Given two numbers, gives back the larger.', c);
+}
+function largestWithBox() {
+  var c = builder(), s = c.N('start', '', 14, 2), i = c.N('input', 'a, b, c', 14, 7), o = c.N('output', 'max2(max2(a, b), c)', 14, 12), e = c.N('end', '', 14, 17);
+  c.line(s, i, o, e);
+  var chart = c.done(); chart.boxes = [max2Box()];
+  return { prompt: largestOfThree().prompt, chart: chart };
+}
+function factorialRecursive() {
+  var c = builder(), s = c.N('start', '', 14, 2), i = c.N('input', 'n', 14, 7), o = c.N('output', 'fact(n)', 14, 12), e = c.N('end', '', 14, 17);
+  c.line(s, i, o, e);
+  var b = builder(), bs = b.N('start', 'n', 14, 2), bd = b.N('decision', 'n <= 1', 14, 8), b1 = b.N('end', '1', 6, 14), bn = b.N('end', 'n * fact(n - 1)', 24, 14);
+  b.E(bs, bd); b.E(bd, b1, 0); b.E(bd, bn, 1);
+  var chart = c.done(); chart.boxes = [asBox('fact', 'Given a whole number n, gives back n factorial.', b)];
+  return { prompt: { title: 'Factorial', text: 'Read a whole number N (0 or more). Output N factorial: 1 * 2 * ... * N. The factorial of 0 is 1.',
+    tests: [{ in: ['5'], out: ['120'] }, { in: ['1'], out: ['1'] }, { in: ['0'], out: ['1'] }, { in: ['10'], out: ['3628800'] }] }, chart: chart };
+}
+/* a small system: read scores until -1, then report the count, the average, the highest and a letter grade. Four boxes, one of them called by another. */
+function scoreReport() {
+  var c = builder(), s = c.N('start', '', 16, 2), p0 = c.N('process', 'total ← 0\ncount ← 0\nbest ← 0', 16, 8), i = c.N('input', 'score', 16, 14),
+    d = c.N('decision', 'score = -1', 16, 19), p1 = c.N('process', 'total ← total + score\ncount ← count + 1\nbest ← max2(best, score)', 32, 19),
+    d2 = c.N('decision', 'count = 0', 16, 26), on = c.N('output', '"No scores"', 5, 32), pr = c.N('process', 'report(count, mean(total, count), best)', 27, 32), e = c.N('end', '', 16, 39);
+  c.line(s, p0, i, d); c.E(d, d2, 0); c.E(d, p1, 1); c.E(p1, i); c.E(d2, on, 0); c.E(d2, pr, 1); c.E(on, e); c.E(pr, e);
+  var chart = c.done();
+  var m = builder(), ms = m.N('start', 'total, count', 14, 2), me = m.N('end', 'total / count', 14, 8); m.E(ms, me);
+  var g = builder(), gs = g.N('start', 'avg', 14, 2), g1 = g.N('decision', 'avg >= 90', 14, 8), ga = g.N('end', '"A"', 4, 14), g2 = g.N('decision', 'avg >= 80', 22, 14),
+    gb = g.N('end', '"B"', 12, 20), g3 = g.N('decision', 'avg >= 70', 30, 20), gc = g.N('end', '"C"', 20, 26), gf = g.N('end', '"F"', 38, 26);
+  g.E(gs, g1); g.E(g1, ga, 0); g.E(g1, g2, 1); g.E(g2, gb, 0); g.E(g2, g3, 1); g.E(g3, gc, 0); g.E(g3, gf, 1);
+  var r = builder(), rs = r.N('start', 'count, avg, best', 14, 2), r1 = r.N('output', '"Scores:", count', 14, 7), r2 = r.N('output', '"Average:", avg', 14, 12),
+    r3 = r.N('output', '"Highest:", best', 14, 17), r4 = r.N('output', '"Grade:", letter(avg)', 14, 22), re = r.N('end', '', 14, 27);
+  r.line(rs, r1, r2, r3, r4, re);
+  chart.boxes = [max2Box(), asBox('mean', 'Given a total and how many values made it, gives back the average.', m),
+    asBox('letter', 'Given an average, gives back the letter grade: A, B, C or F.', g),
+    asBox('report', 'Given the count, the average and the highest score, writes the report.', r)];
+  return { prompt: { title: 'Score report', text: 'Read whole-number scores until -1 is entered. Then output the number of scores, their average, the highest score and a letter grade for the average (90 and up is A, 80 and up is B, 70 and up is C, otherwise F), each on its own line with a label. If no scores were entered, output No scores.',
+    tests: [{ in: ['90', '80', '100', '-1'], out: ['Scores: 3', 'Average: 90', 'Highest: 100', 'Grade: A'] }, { in: ['70', '75', '-1'], out: ['Scores: 2', 'Average: 72.5', 'Highest: 75', 'Grade: C'] },
+      { in: ['-1'], out: ['No scores'] }, { in: ['50', '-1'], out: ['Scores: 1', 'Average: 50', 'Highest: 50', 'Grade: F'] }] }, chart: chart };
+}
+/* as many boxes as allowed, each as full as the totals allow: 12 boxes of 11 shapes, a main chart of 18 (150 in all) */
+function twelveBoxes() {
+  var c = builder(), prev = c.N('start', '', 14, 2);
+  for (var k = 0; k < 16; k++) { var n = c.N('process', 'v' + k + ' ← box' + (k % 12) + '(' + k + ', ' + (k + 1) + ')', 14, 8 + 6 * k); c.E(prev, n); prev = n; }
+  c.E(prev, c.N('end', '', 14, 8 + 6 * 16));
+  var chart = c.done(); chart.boxes = [];
+  for (var b = 0; b < 12; b++) {
+    var x = builder(), last = x.N('start', 'first, second', 14, 2);
+    for (var j = 0; j < 9; j++) { var m = x.N('process', 'total' + j + ' ← first * ' + (j + 2) + ' + second', 14, 8 + 6 * j); x.E(last, m); last = m; }
+    x.E(last, x.N('end', 'total8 + first', 14, 8 + 6 * 9));
+    chart.boxes.push(asBox('box' + b, 'Given two numbers, gives back a total worked out in nine steps.', x));
+  }
+  return chart;
+}
+
 module.exports = {
+  boxed: { 'Largest of three (max2 box)': largestWithBox, 'Factorial (recursive box)': factorialRecursive, 'Score report (4 boxes)': scoreReport },
+  twelveBoxes: twelveBoxes,
   typical: { 'Even or odd': evenOdd, 'Largest of three': largestOfThree, 'Sum of 1 to N': sumToN, 'Countdown': countdown,
     'Average until -1': averageUntilSentinel, 'Grade report': gradeReport },
   sixtyOrdinary: sixtyOrdinary, sixtyFull: sixtyFull, fullPrompt: fullPrompt

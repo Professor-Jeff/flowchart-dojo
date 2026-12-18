@@ -5,18 +5,29 @@
    A chart is { nodes: [{ kind, text, x, y }], edges: [{ from, port, to }] },
    x and y in grid cells. A prompt is { title, text, tests: [{ in, out }] }.
 
+   A chart may carry function boxes: chart.boxes = [{ name, desc, nodes,
+   edges }], each a chart of its own (see flow-core.js).
+
    Packed form: one flag character, then URL-safe base64.
      '0' = the compact text as it is      '1' = the compact text, deflated
-   The packer keeps whichever is shorter. This is link format v=1: once
-   students have submitted links, change it only by adding a new version.   */
+     '2' and '3' = the same two, for a chart that carries boxes
+   The packer keeps whichever of the pair is shorter. The flag says which
+   layout follows, so the two never need telling apart by anything else in
+   the link. A chart without boxes is packed exactly as it always was ('0' or
+   '1'); those links are read as before, and so are links made before boxes
+   existed. Once students have submitted links, change a layout only by adding
+   a new flag.                                                               */
 (function (root) {
 'use strict';
 
 var LIMITS = { nodes: 60, nodeText: 120, grid: 4095, title: 80, prompt: 800, tests: 8, testItems: 20, testItem: 80, unpacked: 20000,
-  link: 4000 };   // longest submission link the page will make
+  link: 4000,     // longest submission link the page will make
+  boxes: 12, boxName: 30, boxDesc: 120,   // function boxes in one chart, and the length of a box's name and description
+  allNodes: 150 };                        // shapes in the main chart and all its boxes together (each still at most `nodes`)
 var A64 = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_';
 var NONE = 63;                                  // "no arrow" (node numbers stop at 59)
 var REC = '\x1e', ITEM = '\x1f', HALF = '\x1d'; // separators; never allowed inside text
+var PART = '\x1c';                              // between the main chart and each box
 var KINDS = { start: 'S', end: 'E', input: 'I', output: 'O', process: 'P', decision: 'D' };
 var KIND_OF = {}; Object.keys(KINDS).forEach(function (k) { KIND_OF[KINDS[k]] = k; });
 var PORTS = { start: 1, end: 0, input: 1, output: 1, process: 1, decision: 2 };
@@ -66,9 +77,40 @@ function textToChart(text) {
       chart.edges.push({ from: i, port: k, to: t });
     }
     var txt = r.slice(5 + n);
-    if (txt.length > LIMITS.nodeText) fail('The link is damaged.');
+    if (txt.length > LIMITS.nodeText || /[\x00-\x09\x0b-\x1f]/.test(txt)) fail('The link is damaged.');      // no packer ever leaves a control character in a shape's text
     chart.nodes.push({ kind: kind, text: txt, x: x, y: y });
   });
+  return chart;
+}
+
+/* ================= chart with boxes <-> compact text ================= */
+/* the main chart as above, then for each box: PART, its name, ITEM, its
+   description, HALF, and the box's own shapes laid out like a chart's.
+   A box's name is kept as typed, even one the checker would refuse: a link
+   has to hold work in progress.                                             */
+function programToText(chart) {
+  var boxes = chart.boxes || [], count = (chart.nodes || []).length;
+  if (boxes.length > LIMITS.boxes) fail('A chart can have at most ' + LIMITS.boxes + ' boxes.');
+  var parts = [chartToText(chart)].concat(boxes.map(function (b) {
+    count += (b.nodes || []).length;
+    return clean(b.name, LIMITS.boxName, 'The name of a box').replace(/\n/g, ' ') + ITEM + clean(b.desc, LIMITS.boxDesc, 'The description of a box').replace(/\n/g, ' ') + HALF + chartToText(b);
+  }));
+  if (count > LIMITS.allNodes) fail('A chart and its boxes can have at most ' + LIMITS.allNodes + ' shapes altogether.');
+  return parts.join(PART);
+}
+function textToProgram(text) {
+  var parts = text.split(PART), count = 0;
+  if (parts.length - 1 > LIMITS.boxes) fail('The link is damaged.');
+  var chart = textToChart(parts[0]);
+  count = chart.nodes.length;
+  chart.boxes = parts.slice(1).map(function (p) {
+    var h = p.indexOf(HALF), head = h < 0 ? [] : p.slice(0, h).split(ITEM);
+    if (head.length !== 2 || head[0].length > LIMITS.boxName || head[1].length > LIMITS.boxDesc) fail('The link is damaged.');
+    var b = textToChart(p.slice(h + 1));
+    count += b.nodes.length;
+    return { name: head[0], desc: head[1], nodes: b.nodes, edges: b.edges };
+  });
+  if (count > LIMITS.allNodes) fail('The link is damaged.');
   return chart;
 }
 
@@ -125,30 +167,44 @@ async function pipe(bytes, stream, cap) {
   chunks.forEach(function (c) { out.set(c, at); at += c.length; });
   return out;
 }
-async function packText(text) {
+/* flags: the pair of flag characters to use, 'as it is' first: '01' (the default) or '23' */
+async function packText(text, flags) {
+  flags = flags || '01';
   var bytes = new TextEncoder().encode(text);
-  var raw = '0' + toB64(bytes);
-  var small = '1' + toB64(await pipe(bytes, new CompressionStream('deflate-raw'), 1e7));
+  if (bytes.length > LIMITS.unpacked) fail('This is too big to fit in a link.');      // or the reader would refuse what we made
+  var raw = flags[0] + toB64(bytes);
+  var small = flags[1] + toB64(await pipe(bytes, new CompressionStream('deflate-raw'), 1e7));
   return small.length < raw.length ? small : raw;
 }
-async function unpackText(packed) {
+/* -> the text; flags: the pair the flag character must belong to */
+async function unpackText(packed, flags) {
+  flags = flags || '01';
   packed = String(packed || '');
   var bytes = fromB64(packed.slice(1));
-  if (packed[0] === '1') {
+  if (packed[0] === flags[1]) {
     try { bytes = await pipe(bytes, new DecompressionStream('deflate-raw'), LIMITS.unpacked); }
     catch (e) { fail('The link is damaged.'); }
-  } else if (packed[0] !== '0' || bytes.length > LIMITS.unpacked) fail('The link is damaged.');
+  } else if (packed[0] !== flags[0] || bytes.length > LIMITS.unpacked) fail('The link is damaged.');
   try { return new TextDecoder('utf-8', { fatal: true }).decode(bytes); } catch (e) { fail('The link is damaged.'); }
 }
 
 /* all four return promises; the unpackers reject with a PackError on a damaged link */
-function packChart(chart) { return Promise.resolve().then(function () { return packText(chartToText(chart)); }); }
-function unpackChart(packed) { return unpackText(packed).then(textToChart); }
+/* a chart with boxes is packed in the boxes layout; one without is packed exactly as before boxes existed */
+function hasBoxes(chart) { return !!(chart.boxes && chart.boxes.length); }
+function packChart(chart) {
+  return Promise.resolve().then(function () { return hasBoxes(chart) ? packText(programToText(chart), '23') : packText(chartToText(chart)); });
+}
+/* -> the chart; with a boxes list only if the link was packed in the boxes layout */
+function unpackChart(packed) {
+  var f = String(packed || '')[0];
+  return f === '2' || f === '3' ? unpackText(packed, '23').then(textToProgram) : unpackText(packed).then(textToChart);
+}
 function packPrompt(prompt) { return Promise.resolve().then(function () { return packText(promptToText(prompt)); }); }
 function unpackPrompt(packed) { return unpackText(packed).then(textToPrompt); }
 
 var FLOWPACK = { VERSION: 1, LIMITS: LIMITS, PackError: PackError, packChart: packChart, unpackChart: unpackChart,
   packPrompt: packPrompt, unpackPrompt: unpackPrompt, chartToText: chartToText, textToChart: textToChart,
+  programToText: programToText, textToProgram: textToProgram,
   promptToText: promptToText, textToPrompt: textToPrompt, packText: packText, unpackText: unpackText };
 if (typeof module !== 'undefined' && module.exports) module.exports = FLOWPACK; else root.FLOWPACK = FLOWPACK;
 })(typeof window !== 'undefined' ? window : this);
