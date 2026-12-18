@@ -232,7 +232,7 @@
       <button id="dPlay" class="primary" title="Play or pause (space bar)">▶ Play</button>
       <button id="dNext" title="Forward one move (right arrow key)" aria-label="Forward one move">▶</button>
       <input type="range" id="dSlide" min="0" value="0" aria-label="Place in the demo">
-      <select id="dSpeed" aria-label="Demo speed"><option value="1.6">Slow</option><option value="1" selected>Normal</option><option value="0.55">Fast</option></select>
+      <select id="dSpeed" aria-label="Demo speed"><option value="1.6">Slow</option><option value="1" selected>Normal</option><option value="0.4">Fast</option></select>
       <button id="dTry" title="Open this prompt and build the chart yourself">Try it yourself</button>
     </div>
   </div>
@@ -1323,7 +1323,7 @@ function demoWait() {
     if (!dPlaying) return;
     demoShow(dAt + 1);
     if (dAt >= DF.length - 1) demoPlay(false); else demoWait();
-  }, Math.round((1100 + DF[dAt].say.length * 48) * Number($('dSpeed').value)));    // longer captions stay up longer
+  }, Math.round((650 + DF[dAt].say.length * 30) * Number($('dSpeed').value)));    // longer captions stay up longer
 }
 function demoPlay(on) {
   dPlaying = on; clearTimeout(dTimer); dTimer = null;
@@ -1353,7 +1353,7 @@ function openDemo() {
     ev.preventDefault();
   });
   demoShow(0);
-  setTimeout(function () { if (!dPlaying && dAt === 0) demoPlay(true); }, 1500);     // starts by itself, unless the viewer already took over
+  setTimeout(function () { if (!dPlaying && dAt === 0) demoPlay(true); }, 800);     // starts by itself, unless the viewer already took over
 }
 
 /* ================= start ================= */
