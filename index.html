@@ -356,7 +356,7 @@
 <footer>Your chart is saved in this browser only. Nothing is sent anywhere.<span id="clearWrap"> · <a href="#" id="clearLink">Clear my saved work</a></span> · <a href="#" id="keyLink">instructor</a> <span id="keyBox" hidden><input type="password" id="keyInput" placeholder="instructor key" aria-label="Instructor key"> <button id="keyGo">Unlock</button> <span id="keyMsg"></span></span></footer>
 
 <script src="dojo-core.js?v=1"></script>
-<script src="flow-core.js?v=3"></script>
+<script src="flow-core.js?v=4"></script>
 <script src="flow-pack.js?v=1"></script>
 <script src="flow-bank.js?v=1"></script>
 <script src="flow-demo.js?v=3"></script>
@@ -1092,6 +1092,11 @@ scroller.addEventListener('wheel', function (ev) {         // Ctrl or Cmd with t
   ev.preventDefault();
   zoomTo(Z * Math.exp(-ev.deltaY * (ev.deltaMode ? 0.05 : 0.01)), ev.clientX, ev.clientY);
 }, { passive: false });
+/* Safari does not turn a trackpad pinch into a wheel event: it sends its own gesture events, with the scale since the pinch began */
+var pinchFrom = 1;
+scroller.addEventListener('gesturestart', function (ev) { ev.preventDefault(); pinchFrom = Z; });
+scroller.addEventListener('gesturechange', function (ev) { ev.preventDefault(); zoomTo(pinchFrom * ev.scale, ev.clientX, ev.clientY); });
+scroller.addEventListener('gestureend', function (ev) { ev.preventDefault(); });
 $('zOut').onclick = function () { zoomTo(Z / 1.25); };
 $('zIn').onclick = function () { zoomTo(Z * 1.25); };
 $('zPct').onclick = function () { zoomTo(1); };

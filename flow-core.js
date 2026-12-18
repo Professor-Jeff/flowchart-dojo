@@ -4,11 +4,17 @@
 
    A chart is { nodes: [{ kind, text }], edges: [{ from, port, to }] }.
    kind: 'start' | 'end' | 'input' | 'output' | 'process' | 'decision'.
-   port: 0 for the only arrow out (or a Decision's yes), 1 for a Decision's no. */
+   port: 0 for the only arrow out (or a Decision's yes), 1 for a Decision's no.
+
+   A chart may also carry function boxes: chart.boxes = [{ name, desc, nodes,
+   edges }]. A box is a small chart of its own. Its Start lists its givens
+   ("a, b") and its End says its one result ("a + b"), or nothing. A box is
+   called by name where a value can go, max3(x, y, z), or, when it gives
+   nothing back, as a line of its own in a Process. Its variables are its own. */
 (function (root) {
 'use strict';
 
-var STEP_LIMIT = 10000;
+var STEP_LIMIT = 10000, DEPTH_LIMIT = 200;      // DEPTH_LIMIT: how many calls may be waiting on one another
 var PORTS = { start: 1, end: 0, input: 1, output: 1, process: 1, decision: 2 };
 
 function FlowError(msg) { this.message = msg; }
@@ -56,7 +62,8 @@ function tokenize(src) {
 /* ================= expressions ================= */
 /* eqOk: whether a single = means "equals" here (yes everywhere except the
    right-hand side of an assignment, where it would read as a second assignment) */
-function Parser(toks, eqOk) { this.toks = toks; this.i = 0; this.eqOk = eqOk; }
+/* boxes: the boxes that may be called, as { name: { index, givens (how many, or null if its Start cannot be read), result (does it give one back) } } */
+function Parser(toks, eqOk, boxes) { this.toks = toks; this.i = 0; this.eqOk = eqOk; this.boxes = boxes || null; this.top = false; }
 Parser.prototype.peek = function () { return this.toks[this.i]; };
 Parser.prototype.isOp = function (v) { var t = this.toks[this.i]; return t.t === 'op' && t.v === v; };
 Parser.prototype.take = function (v) { if (this.isOp(v)) { this.i++; return true; } return false; };
@@ -121,7 +128,7 @@ Parser.prototype.primary = function () {
   if (t.t === 'num' || t.t === 'str' || t.t === 'bool') { this.i++; return { k: 'val', v: t.v }; }
   if (t.t === 'id') {
     this.i++;
-    if (this.isOp('(')) fail('Functions like ' + t.v + '( ) are not part of the notation.');
+    if (this.isOp('(')) return this.call(t.v);
     return { k: 'var', n: t.v };
   }
   if (this.take('(')) {
@@ -131,6 +138,25 @@ Parser.prototype.primary = function () {
   }
   if (t.t === 'end') fail('Something is missing at the end.');
   fail('Did not expect ' + this.show() + ' here.');
+};
+function hasBox(boxes, name) { return !!boxes && Object.prototype.hasOwnProperty.call(boxes, name); }
+function noBox(boxes, name) {
+  fail(boxes && Object.keys(boxes).length ? 'There is no box called ' + name + ' in this chart.' : 'Functions like ' + name + '( ) are not part of the notation.');
+}
+function values(n) { return n === 1 ? '1 value' : n + ' values'; }
+/* a call to a box: name( values ). this.top is true only for a call that is a whole Process line, where a box that gives nothing back is allowed */
+Parser.prototype.call = function (name) {
+  if (!hasBox(this.boxes, name)) noBox(this.boxes, name);
+  var sig = this.boxes[name], top = this.top, args = [];
+  this.top = false;
+  this.i++;                                       // the (
+  if (!this.take(')')) {
+    do { args.push(this.expr()); } while (this.take(','));
+    if (!this.take(')')) fail('A ( is missing its closing ).');
+  }
+  if (sig.givens !== null && args.length !== sig.givens) fail(name + ' is given ' + values(sig.givens) + ', but this hands it ' + (args.length || 'none') + '.');
+  if (!sig.result && !top) fail(name + ' gives nothing back, so it can only be used as a line of its own in a Process box.');
+  return { k: 'call', name: name, box: sig.index, args: args };
 };
 Parser.prototype.finish = function () {
   if (this.atEnd()) return;
@@ -142,11 +168,18 @@ Parser.prototype.finish = function () {
 /* ================= the text of each kind of shape ================= */
 var IN_WORDS = { input: 1, read: 1, get: 1 }, OUT_WORDS = { output: 1, print: 1, display: 1, write: 1 };
 
-function parseAssign(line) {
-  var toks = tokenize(line.replace(/;\s*$/, '')), p = new Parser(toks, false);
+function parseAssign(line, boxes) {
+  var toks = tokenize(line.replace(/;\s*$/, '')), p = new Parser(toks, false, boxes);
   var t0 = toks[0], t1 = toks[1], t2 = toks[2];
   var hint = 'A Process box sets a value, like  total ← total + 1';
   if (t0.t !== 'id') fail(hint);
+  if (t1.t === 'op' && t1.v === '(') {            // a line that only calls a box: report(total)
+    if (!hasBox(boxes, t0.v)) noBox(boxes, t0.v);
+    p.top = true;
+    var c = p.primary();
+    if (!p.atEnd()) fail('A Process line either sets a value or calls a box on its own.');
+    return { call: c };
+  }
   if (t1.t === 'id') fail('Just write the name, like  ' + t1.v + ' ← 0  (no types needed).');
   if (t1.t === 'op' && t1.v === '==') fail('A Process box sets a value. Use a single = or ← here.');
   if (t1.t === 'op' && '+-*/'.indexOf(t1.v) >= 0 && t2.t === 'op' && t2.v === '=' && t2.pos === t1.end)
@@ -165,21 +198,43 @@ function commaList(p, item) {
   return out;
 }
 
-/* parseNode(kind, text) -> { ok: true, ast } or { ok: false, msg } */
-function parseNode(kind, text) {
+/* parseNode(kind, text, ctx) -> { ok: true, ast } or { ok: false, msg }
+   ctx (optional): { boxes: the boxes that may be called (see Parser), inBox: this shape is inside a box }.
+   Start and End hold text only inside a box: the givens ("a, b") and the result ("a + b").
+   ast: Start in a box -> [names]; End in a box -> an expression, or null when it gives nothing back;
+        Process -> [{ name, expr } or { call }]; Input -> [names]; Output -> [expressions]; Decision -> an expression. */
+var GIVEN_WORDS = { given: 1, givens: 1 }, RESULT_WORDS = { result: 1, 'return': 1 };
+function parseNode(kind, text, ctx) {
   text = String(text === undefined || text === null ? '' : text);
+  var boxes = ctx && ctx.boxes || null, inBox = !!(ctx && ctx.inBox);
   try {
-    if (kind === 'start' || kind === 'end') return { ok: true, ast: null };
+    if (kind === 'start' || kind === 'end') {
+      if (!inBox) return { ok: true, ast: null };            // the main chart is given nothing and gives nothing back
+      if (!text.trim()) return { ok: true, ast: kind === 'start' ? [] : null };
+      var tk = tokenize(text), q = new Parser(tk, true, boxes), lead = kind === 'start' ? GIVEN_WORDS : RESULT_WORDS, n1 = tk[1];
+      if (tk[0].t === 'id' && lead[tk[0].v.toLowerCase()] && n1.t !== 'end' && !(n1.t === 'op' && n1.v !== '(' && n1.v !== '-' && n1.v !== 'not' && n1.v !== '!')) q.i = 1;
+      if (kind === 'end') { var res = q.expr(); q.finish(); return { ok: true, ast: res }; }
+      var givenHint = 'A box\u2019s Start lists the names it is given, like  a, b', seen = {};
+      return { ok: true, ast: commaList(q, function () {
+        var g = q.peek();
+        if (g.t !== 'id') fail(givenHint);
+        q.i++;
+        if (!q.atEnd() && !q.isOp(',')) fail(givenHint);
+        if (seen[g.v]) fail(g.v + ' is listed twice.');
+        seen[g.v] = true;
+        return g.v;
+      }) };
+    }
     if (!PORTS.hasOwnProperty(kind)) fail('Unknown kind of shape.');
     if (!text.trim()) fail('This shape is empty.');
     if (kind === 'process') {
       var lines = text.split('\n').filter(function (l) { return l.trim(); });
       return { ok: true, ast: lines.map(function (l, i) {
-        try { return parseAssign(l); }
+        try { return parseAssign(l, boxes); }
         catch (e) { if (e instanceof FlowError && lines.length > 1) e.message = 'Line ' + (i + 1) + ': ' + e.message; throw e; }
       }) };
     }
-    var toks = tokenize(text), p = new Parser(toks, true), t1 = toks[1];
+    var toks = tokenize(text), p = new Parser(toks, true, boxes), t1 = toks[1];
     // a leading word like "if", "input" or "print" is allowed and ignored,
     // as long as something that can begin a value follows it
     var words = kind === 'decision' ? { 'if': 1 } : kind === 'input' ? IN_WORDS : OUT_WORDS;
@@ -217,20 +272,25 @@ function num(v, op) { if (typeof v !== 'number') fail(OP_NAME[op] + ' needs numb
 function bool(v, op) { if (typeof v !== 'boolean') fail('"' + op + '" needs true/false values, but got ' + kindOf(v) + ' (' + show(v) + ').'); return v; }
 function finite(n) { if (!isFinite(n)) fail('That number is too large.'); return n; }
 
-function evalExpr(e, vars) {
+/* call(e, values): asked for the value of a call to a box. Without it, calls cannot be worked out. */
+function evalExpr(e, vars, call) {
   var a, b;
   switch (e.k) {
     case 'val': return e.v;
     case 'var':
       if (!(e.n in vars)) fail(e.n + ' has no value yet.');
       return vars[e.n];
+    case 'call':
+      var given = e.args.map(function (x) { return evalExpr(x, vars, call); });
+      if (!call) fail('A box cannot be called here.');
+      return call(e, given);
     case 'un':
-      a = evalExpr(e.a, vars);
+      a = evalExpr(e.a, vars, call);
       return e.op === 'neg' ? -num(a, 'neg') : !bool(a, 'not');
     case 'bin':
-      if (e.op === 'and') return bool(evalExpr(e.a, vars), 'and') && bool(evalExpr(e.b, vars), 'and');
-      if (e.op === 'or') return bool(evalExpr(e.a, vars), 'or') || bool(evalExpr(e.b, vars), 'or');
-      a = evalExpr(e.a, vars); b = evalExpr(e.b, vars);
+      if (e.op === 'and') return bool(evalExpr(e.a, vars, call), 'and') && bool(evalExpr(e.b, vars, call), 'and');
+      if (e.op === 'or') return bool(evalExpr(e.a, vars, call), 'or') || bool(evalExpr(e.b, vars, call), 'or');
+      a = evalExpr(e.a, vars, call); b = evalExpr(e.b, vars, call);
       switch (e.op) {
         case '+':
           if (typeof a === 'string' && typeof b === 'string') return a + b;
@@ -266,15 +326,16 @@ function coerceInput(v) {
 }
 
 /* ================= checking a chart ================= */
-/* compile(chart, opts) -> { nodes, start, problems }
-   problems: [{ node (index or null), code, msg }]. opts.noDecision: the
-   assignment hides the Decision shape.                                     */
-function compile(chart, opts) {
-  opts = opts || {};
-  var src = chart.nodes || [], edges = chart.edges || [], problems = [];
-  function prob(node, code, msg) { problems.push({ node: node, code: code, msg: msg }); }
+/* compile(chart, opts) -> { nodes, start, problems, boxes: [{ name, nodes, start }], sigs }
+   problems: [{ node (index or null), code, msg }], and for a problem inside a
+   box also box: its index in chart.boxes. opts.noDecision: the assignment
+   hides the Decision shape.                                                */
+function compileOne(chart, opts, ctx, problems, box) {
+  var src = chart.nodes || [], edges = chart.edges || [];
+  function prob(node, code, msg) { var p = { node: node, code: code, msg: msg }; if (box !== null) p.box = box; problems.push(p); }
+  var what = box === null ? 'chart' : 'box';
   var nodes = src.map(function (nd, i) {
-    var r = parseNode(nd.kind, nd.text), ports = PORTS[nd.kind] || 0, out = [];
+    var r = parseNode(nd.kind, nd.text, ctx), ports = PORTS[nd.kind] || 0, out = [];
     for (var k = 0; k < ports; k++) out.push(null);
     if (!r.ok) prob(i, (nd.kind !== 'start' && nd.kind !== 'end' && !String(nd.text || '').trim()) ? 'empty' : 'parse', r.msg);
     if (nd.kind === 'decision' && opts.noDecision) prob(i, 'decision-hidden', 'This exercise does not use Decision shapes.');
@@ -286,14 +347,17 @@ function compile(chart, opts) {
     if (e.port < 0 || e.port >= f.out.length) return prob(e.from, 'bad-edge', f.kind === 'end' ? 'End cannot have an arrow going out.' : 'This shape has too many arrows going out.');
     if (f.out[e.port] !== null) return prob(e.from, 'bad-edge', 'This shape has two arrows leaving the same place.');
     if (t.kind === 'start') return prob(e.to, 'bad-edge', 'Start cannot have an arrow coming in.');
-    if (e.from === e.to) return prob(e.from, 'self-loop', 'This shape\u2019s arrow points back at itself. Point it at the shape that comes next.');
+    if (e.from === e.to) return prob(e.from, 'self-loop', 'This shape’s arrow points back at itself. Point it at the shape that comes next.');
     f.out[e.port] = e.to;
   });
-  var starts = [], ends = 0;
-  nodes.forEach(function (nd, i) { if (nd.kind === 'start') starts.push(i); if (nd.kind === 'end') ends++; });
-  if (!starts.length) prob(null, 'no-start', 'The chart needs a Start.');
-  if (starts.length > 1) starts.forEach(function (i) { prob(i, 'many-starts', 'A chart has only one Start.'); });
-  if (!ends) prob(null, 'no-end', 'The chart needs an End.');
+  var starts = [], ends = [];
+  nodes.forEach(function (nd, i) { if (nd.kind === 'start') starts.push(i); if (nd.kind === 'end') ends.push(i); });
+  if (!starts.length) prob(null, 'no-start', 'The ' + what + ' needs a Start.');
+  if (starts.length > 1) starts.forEach(function (i) { prob(i, 'many-starts', 'A ' + what + ' has only one Start.'); });
+  if (!ends.length) prob(null, 'no-end', 'The ' + what + ' needs an End.');
+  /* a box gives back one result or none: if any End says a result, every End must */
+  if (box !== null && ends.some(function (i) { return String(src[i].text || '').trim(); }))
+    ends.forEach(function (i) { if (!String(src[i].text || '').trim()) prob(i, 'no-result', 'This End gives nothing back, but another End of this box gives a result. Every End of a box must do the same.'); });
   nodes.forEach(function (nd, i) {
     if (nd.kind === 'decision') {
       var y = nd.out[0] === null, n = nd.out[1] === null;
@@ -306,7 +370,34 @@ function compile(chart, opts) {
     while (todo.length) nodes[todo.pop()].out.forEach(function (t) { if (t !== null && !seen[t]) { seen[t] = true; todo.push(t); } });
     nodes.forEach(function (nd, i) { if (!seen[i]) prob(i, 'unreachable', 'Nothing leads to this shape from Start.'); });
   }
-  return { nodes: nodes, start: starts.length === 1 ? starts[0] : null, problems: problems };
+  return { nodes: nodes, start: starts.length === 1 ? starts[0] : null };
+}
+/* signatures(chart) -> { name: { index, givens, result } } for every box with a usable name; name problems go to problems */
+function signatures(chart, problems) {
+  var sigs = Object.create(null);
+  (chart.boxes || []).forEach(function (b, i) {
+    var name = String(b.name === undefined || b.name === null ? '' : b.name).trim();
+    function prob(msg) { problems.push({ node: null, code: 'box-name', msg: msg, box: i }); }
+    if (!name) return prob('This box needs a name.');
+    if (!/^[A-Za-z_][A-Za-z0-9_]*$/.test(name)) return prob('A box’s name is letters, digits and _ only, and cannot start with a digit.');
+    if (WORDS[name.toLowerCase()]) return prob(name + ' is a word of the notation, so a box cannot be called that.');
+    if (hasBox(sigs, name)) return prob('Two boxes are both called ' + name + '.');
+    var st = (b.nodes || []).filter(function (n) { return n.kind === 'start'; })[0], g = st ? parseNode('start', st.text, { inBox: true }) : null;
+    sigs[name] = { index: i, givens: g && g.ok ? g.ast.length : null,
+      result: (b.nodes || []).some(function (n) { return n.kind === 'end' && String(n.text || '').trim(); }) };
+  });
+  return sigs;
+}
+function compile(chart, opts) {
+  opts = opts || {};
+  var problems = [], sigs = signatures(chart, problems);
+  var main = compileOne(chart, opts, { boxes: sigs, inBox: false }, problems, null);
+  var boxes = (chart.boxes || []).map(function (b, i) {
+    var c = compileOne(b, opts, { boxes: sigs, inBox: true }, problems, i);
+    c.name = String(b.name || '').trim();
+    return c;
+  });
+  return { nodes: main.nodes, start: main.start, problems: problems, boxes: boxes, sigs: sigs };
 }
 function check(chart, opts) { return compile(chart, opts).problems; }
 
@@ -316,51 +407,95 @@ function check(chart, opts) { return compile(chart, opts).problems; }
    failing), limit, noDecision.
    run.status: 'blocked' (chart has problems; see run.problems), 'running',
    'waiting' (call run.provide(value); run.want is the name being read),
-   'done', 'error' (run.error = { node, msg }), 'limit'.
-   run.at is the shape about to run; run.vars, run.names (in order of first
-   use), run.out (lines written), run.changed and run.lastEdge describe the
-   step just taken.                                                         */
-function start(chart, opts) {
-  opts = opts || {};
+   'done', 'error' (run.error = { node, box, msg }), 'limit'.
+   run.at is the shape about to run and run.box the box it is in (null for the
+   main chart); run.vars and run.names (in order of first use) are those of
+   the chart or box being run; run.depth is how many calls are waiting.
+   run.out (lines written), run.changed and run.lastEdge describe the step
+   just taken. run.frames() lists every chart and box in progress, outermost
+   first. One step carries out one shape. A shape that calls a box goes into
+   the box first (run.at moves to its Start) and is finished, without being
+   counted again, when the box comes back.                                  */
+function NeedCall(box, args) { this.box = box; this.args = args; }
+function start(chart, opts) { return launch(chart, opts || {}, null, []); }
+function launch(chart, opts, entry, given) {
   var c = compile(chart, opts);
-  var run = { status: 'running', problems: c.problems, at: c.start, vars: Object.create(null), names: [], out: [],
-    steps: 0, changed: [], lastEdge: null, error: null, want: null };
-  if (c.problems.length) { run.status = 'blocked'; run.step = run.provide = function () { return run; }; return run; }
-  var inputs = (opts.inputs || []).slice(), used = 0, sub = 0, mid = false, limit = opts.limit || STEP_LIMIT;
+  var run = { status: 'running', problems: c.problems, at: null, box: null, vars: Object.create(null), names: [], out: [],
+    steps: 0, changed: [], lastEdge: null, error: null, want: null, depth: 0, result: undefined };
+  function dead() { run.status = 'blocked'; run.step = run.provide = function () { return run; }; run.frames = function () { return []; }; run.inputsUsed = function () { return 0; }; return run; }
+  if (c.problems.length) return dead();
+  var inputs = (opts.inputs || []).slice(), used = 0, limit = opts.limit || STEP_LIMIT, stack = [], F = null;
 
-  function set(name, v) { if (!(name in run.vars)) run.names.push(name); run.vars[name] = v; run.changed.push(name); }
-  function go(port) { run.lastEdge = { from: run.at, port: port }; run.at = c.nodes[run.at].out[port]; }
+  function chartOf(box) { return box === null ? c : c.boxes[box]; }
+  function sync() { F = stack[stack.length - 1]; run.at = F.at; run.box = F.box; run.vars = F.vars; run.names = F.names; run.depth = stack.length - 1; }
+  /* F.sub: how far into the shape's list it has got (Input names, Process lines); F.mid: the shape has begun and is waiting (for input, or for a box);
+     F.calls: what the boxes called so far by the part being worked out gave back, in order */
+  function enter(box, args) {
+    var ch = chartOf(box), f = { box: box, at: ch.start, vars: Object.create(null), names: [], sub: 0, mid: false, calls: [], ci: 0 };
+    if (box !== null) ch.nodes[ch.start].ast.forEach(function (name, i) { f.vars[name] = args[i]; f.names.push(name); });
+    stack.push(f); sync();
+  }
+  function set(name, v) { if (!(name in F.vars)) F.names.push(name); F.vars[name] = v; run.changed.push(name); }
+  function go(port) {
+    run.lastEdge = { from: F.at, port: port }; if (F.box !== null) run.lastEdge.box = F.box;
+    F.at = chartOf(F.box).nodes[F.at].out[port]; F.sub = 0; F.mid = false; F.calls = [];
+    run.at = F.at;
+  }
+  /* Working out a value that calls a box: the first time, the call is not answered yet, so the shape stops and the box is entered.
+     When the box comes back its answer is kept in F.calls and the value is worked out again from the start, this time finding the answer there. */
+  function answer(e, args) { if (F.ci < F.calls.length) return F.calls[F.ci++]; throw new NeedCall(e.box, args); }
+  function ev(expr) { F.ci = 0; return evalExpr(expr, F.vars, answer); }
 
   run.step = function () {
     if (run.status !== 'running') return run;
-    var nd = c.nodes[run.at];
-    if (!mid) {   // mid: resuming an Input shape that paused to ask for a value
+    var nd = chartOf(F.box).nodes[F.at];
+    if (!F.mid) {
       if (run.steps >= limit) { run.status = 'limit'; return run; }
       run.steps++; run.changed = [];
     }
     try {
       switch (nd.kind) {
         case 'start': go(0); break;
-        case 'end': run.status = 'done'; run.lastEdge = null; break;
-        case 'process': nd.ast.forEach(function (s) { set(s.name, evalExpr(s.expr, run.vars)); }); go(0); break;
-        case 'output': run.out.push(nd.ast.map(function (e) { return fmt(evalExpr(e, run.vars)); }).join(' ')); go(0); break;
+        case 'end':
+          var res = F.box !== null && nd.ast ? ev(nd.ast) : undefined;
+          run.lastEdge = null;
+          if (stack.length === 1) { run.status = 'done'; run.result = res; }
+          else { stack.pop(); sync(); F.calls.push(res); }           // back in the shape that called: it finishes on the next step
+          break;
+        case 'process':
+          for (; F.sub < nd.ast.length; F.sub++) {
+            var line = nd.ast[F.sub];
+            if (line.call) ev(line.call); else set(line.name, ev(line.expr));
+            F.calls = [];
+          }
+          go(0); break;
+        case 'output':
+          F.ci = 0;
+          var parts = nd.ast.map(function (e) { return fmt(evalExpr(e, F.vars, answer)); });
+          run.out.push(parts.join(' ')); go(0); break;
         case 'decision':
-          var v = evalExpr(nd.ast, run.vars);
+          var v = ev(nd.ast);
           if (typeof v !== 'boolean') fail('A Decision needs a yes/no question, but this gives ' + kindOf(v) + ' (' + show(v) + ').');
           go(v ? 0 : 1); break;
         case 'input':
-          for (; sub < nd.ast.length; sub++) {
+          for (; F.sub < nd.ast.length; F.sub++) {
             if (used >= inputs.length) {
-              if (opts.interactive) { run.status = 'waiting'; run.want = nd.ast[sub]; mid = true; return run; }
+              if (opts.interactive) { run.status = 'waiting'; run.want = nd.ast[F.sub]; F.mid = true; return run; }
               fail('The chart asked for more input than was given.');
             }
-            set(nd.ast[sub], coerceInput(inputs[used++]));
+            set(nd.ast[F.sub], coerceInput(inputs[used++]));
           }
-          sub = 0; mid = false; go(0); break;
+          go(0); break;
       }
     } catch (e) {
+      if (e instanceof NeedCall) {
+        if (stack.length > DEPTH_LIMIT) { run.status = 'error'; run.error = { node: F.at, box: F.box, msg: 'Too many boxes are waiting on one another (' + DEPTH_LIMIT + '). A box may be calling itself for ever.' }; return run; }
+        F.mid = true; run.lastEdge = null;
+        enter(e.box, e.args);
+        return run;
+      }
       if (!(e instanceof FlowError)) throw e;
-      run.status = 'error'; run.error = { node: run.at, msg: e.message };
+      run.status = 'error'; run.error = { node: F.at, box: F.box, msg: e.message };
     }
     return run;
   };
@@ -370,7 +505,25 @@ function start(chart, opts) {
     return run.step();
   };
   run.inputsUsed = function () { return used; };
+  run.frames = function () { return stack.map(function (f) { return { box: f.box, at: f.at, vars: f.vars, names: f.names }; }); };
+
+  if (entry === null) enter(null, []);
+  else {
+    var ch = c.boxes[entry], want = ch.nodes[ch.start].ast.length;
+    if (given.length !== want) { run.problems = [{ node: null, code: 'givens', msg: ch.name + ' is given ' + values(want) + ', but the test hands it ' + (given.length || 'none') + '.', box: entry }]; return dead(); }
+    enter(entry, given.map(coerceInput));
+  }
   return run;
+}
+/* startBox(chart, name, given, opts) -> a run of that box alone, handed those values. run.result is what it gives back. */
+function startBox(chart, name, given, opts) {
+  var sigs = signatures(chart, []);
+  if (!hasBox(sigs, name)) {
+    var run = launch({ nodes: [] }, {}, null, []);
+    run.problems = [{ node: null, code: 'no-box', msg: 'There is no box called ' + name + ' in this chart.' }];
+    return run;
+  }
+  return launch(chart, opts || {}, sigs[name].index, given || []);
 }
 function finish(run) { while (run.status === 'running') run.step(); return run; }
 
@@ -397,6 +550,22 @@ function runTest(chart, test, opts) {
   return res;
 }
 
+/* a test of one box: { box: name, given: [values], result: expected value }
+   -> { pass, why: 'ok' | 'mismatch' | 'no-result' | 'error' | 'limit' | 'blocked', got, out, error, problems, steps }
+   got is what the box gave back (undefined if nothing). Nothing is typed and what the box writes is not compared. */
+function runBoxTest(chart, test, opts) {
+  var o = { inputs: [], interactive: false, limit: opts && opts.limit, noDecision: opts && opts.noDecision };
+  var run = finish(startBox(chart, test.box, test.given || [], o));
+  var res = { pass: false, why: 'ok', got: run.result, out: run.out, error: run.error, problems: run.problems, steps: run.steps };
+  if (run.status === 'blocked') res.why = 'blocked';
+  else if (run.status === 'error') res.why = 'error';
+  else if (run.status === 'limit') res.why = 'limit';
+  else if (run.result === undefined) res.why = 'no-result';
+  else if (typeof run.result !== typeof coerceInput(test.result) || !sameLine(fmt(run.result), fmt(coerceInput(test.result)))) res.why = 'mismatch';
+  else res.pass = true;
+  return res;
+}
+
 /* ================= the chart as Mermaid text =================
    For pasting into notes, Markdown or slides. Only text is produced here; the
    Mermaid library is never loaded. Layout is Mermaid's own, top to bottom.   */
@@ -420,7 +589,7 @@ function toMermaid(chart) {
   return lines.join('\n') + '\n';
 }
 
-var FLOW = { toMermaid: toMermaid, STEP_LIMIT: STEP_LIMIT, PORTS: PORTS, parseNode: parseNode, compile: compile, check: check, start: start, finish: finish,
+var FLOW = { toMermaid: toMermaid, startBox: startBox, runBoxTest: runBoxTest, DEPTH_LIMIT: DEPTH_LIMIT, STEP_LIMIT: STEP_LIMIT, PORTS: PORTS, parseNode: parseNode, compile: compile, check: check, start: start, finish: finish,
   runTest: runTest, compareOutput: compareOutput, coerceInput: coerceInput, fmt: fmt, evalExpr: evalExpr };
 if (typeof module !== 'undefined' && module.exports) module.exports = FLOW; else root.FLOW = FLOW;
 })(typeof window !== 'undefined' ? window : this);

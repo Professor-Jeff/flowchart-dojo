@@ -499,10 +499,39 @@ DEMO PLAYBACK (as built)
   answer. demo=1 with any other prompt just opens that prompt.
 
 
-FUNCTION BOXES (design, not built)
-----------------------------------
-Nothing in this section exists in the page yet. It records what was
-decided in discussion, so that the build can start from it.
+FUNCTION BOXES (design; engine built, page not yet)
+---------------------------------------------------
+Built so far: the engine only (flow-core.js, with tests). The page cannot
+yet make, show or run a box, and links cannot carry one. Build order for
+the rest: the link format, tabs and editing, stepping in the page, "Box
+these shapes", tests on boxes, then sharing.
+
+Engine, as built
+- A chart may carry boxes: chart.boxes = [{ name, desc, nodes, edges }].
+- A box's Start text is its givens ("a, b", or empty for none) and its
+  End text is its result (a value or calculation, or empty for none).
+  The words "given" and "result" may be written first and are ignored.
+  In the main chart, Start and End text is ignored, as before.
+- A call is name(values), allowed wherever a value can go. No call
+  shape was added: a box that gives nothing back is called as a line of
+  its own in a Process, such as  report(total) . A box with a result may
+  also be called that way; the result is dropped.
+- Checks: a box needs a name (letters, digits and _, not a word of the
+  notation, not used twice); a call must name a box of the chart and
+  hand it as many values as it has givens; a box that gives nothing
+  back cannot be used inside a calculation; if one End of a box gives a
+  result, every End must; a given cannot be listed twice. Every check
+  that applies to a chart applies inside a box. A box that is never
+  called is not a problem.
+- Running: one step is one shape. A shape that calls a box steps into
+  the box first and is finished when the box comes back; it is counted
+  once. Variables are local to each call. Recursion works. At most 200
+  calls may be waiting on one another; the step limit still applies.
+- A box can be run and tested on its own with givens and an expected
+  result (runBoxTest).
+- Copy as Mermaid still covers the main chart only.
+
+The design, as discussed:
 
 What a box is
 - A function box is a small chart of its own, with its own Start and
@@ -535,10 +564,9 @@ Calling a box
   syntax; calls to anything that is not a box in the chart stay refused
   as now.
 - A box with no result can only be called as a step on its own, not
-  inside a calculation. This needs a call shape: the classic
-  predefined-process symbol, a rectangle with double side bars. Whether
-  calls with a result also use that shape, or only the notation, is
-  open.
+  inside a calculation. As built, that step is a line of its own in a
+  Process; no separate call shape (the classic double-barred rectangle)
+  was added. One could be added later if calls prove hard to spot.
 - The number of values in a call must match the number of givens. A
   mismatch is a check, shown before running.
 
@@ -622,7 +650,6 @@ Decided
 - The new link format holds a list of charts.
 
 Open
-- Whether a call with a result needs its own shape.
 - The exact rule for which selections can be boxed.
 - Shape limit per chart or per link.
 - The notation for the givens and the result (the wording "Given" and

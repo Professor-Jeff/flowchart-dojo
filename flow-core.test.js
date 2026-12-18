@@ -395,5 +395,156 @@ test('check: an arrow from a shape back to itself is a problem, and the chart wi
   assert.deepStrictEqual(FLOW.check(c), []);
 });
 
+/* ================= function boxes ================= */
+function N(kind, text) { return { kind: kind, text: text || '' }; }
+function chain(nodes) { var e = []; for (var i = 0; i + 1 < nodes.length; i++) e.push({ from: i, port: 0, to: i + 1 }); return { nodes: nodes, edges: e }; }
+function box(name, nodes, edges) { var b = edges ? { nodes: nodes, edges: edges } : chain(nodes); b.name = name; b.desc = ''; return b; }
+function withBoxes(main, boxes) { main.boxes = boxes; return main; }
+var SQUARE = function () { return box('square', [N('start', 'x'), N('end', 'x * x')]); };
+/* max2: Start(a, b) -> a >= b ? End(a) : End(b) */
+var MAX2 = function () { return box('max2', [N('start', 'a, b'), N('decision', 'a >= b'), N('end', 'a'), N('end', 'b')],
+  [{ from: 0, port: 0, to: 1 }, { from: 1, port: 0, to: 2 }, { from: 1, port: 1, to: 3 }]); };
+/* fact: Start(n) -> n <= 1 ? End(1) : End(n * fact(n - 1)) */
+var FACT = function () { return box('fact', [N('start', 'n'), N('decision', 'n <= 1'), N('end', '1'), N('end', 'n * fact(n - 1)')],
+  [{ from: 0, port: 0, to: 1 }, { from: 1, port: 0, to: 2 }, { from: 1, port: 1, to: 3 }]); };
+function outOf(chart, inputs) { var r = FLOW.finish(FLOW.start(chart, { inputs: inputs || [] })); assert.strictEqual(r.status, 'done', r.error ? r.error.msg : JSON.stringify(r.problems)); return r.out; }
+
+test('boxes: a call gives back the box’s result, in a Process, a Decision and an Output', function () {
+  var c = withBoxes(chain([N('start'), N('input', 'n'), N('process', 'y ← square(n) + 1'), N('output', 'y, square(y)'), N('end')]), [SQUARE()]);
+  assert.deepStrictEqual(FLOW.check(c), []);
+  assert.deepStrictEqual(outOf(c, ['3']), ['10 100']);
+  var d = withBoxes({ nodes: [N('start'), N('decision', 'max2(3, 8) = 8'), N('output', '"yes"'), N('output', '"no"'), N('end')],
+    edges: [{ from: 0, port: 0, to: 1 }, { from: 1, port: 0, to: 2 }, { from: 1, port: 1, to: 3 }, { from: 2, port: 0, to: 4 }, { from: 3, port: 0, to: 4 }] }, [MAX2()]);
+  assert.deepStrictEqual(outOf(d), ['yes']);
+});
+
+test('boxes: calls inside calls, two calls in one line, and a box calling another box', function () {
+  var quad = box('quad', [N('start', 'x'), N('end', 'square(square(x))')]);
+  var c = withBoxes(chain([N('start'), N('output', 'max2(square(2), square(3)) + max2(1, 2)'), N('output', 'quad(2)'), N('end')]), [SQUARE(), MAX2(), quad]);
+  assert.deepStrictEqual(outOf(c), ['11', '16']);
+});
+
+test('boxes: variables are local, and givens are copies', function () {
+  var b = box('bump', [N('start', 'x'), N('process', 'x ← x + 1\ny ← 99'), N('end', 'x')]);
+  var c = withBoxes(chain([N('start'), N('process', 'x ← 5\ny ← 1'), N('process', 'z ← bump(x)'), N('output', 'x, y, z'), N('end')]), [b]);
+  assert.deepStrictEqual(outOf(c), ['5 1 6']);
+  // a box cannot see the caller's variables
+  var peek = box('peek', [N('start', ''), N('end', 'secret')]);
+  var r = FLOW.finish(FLOW.start(withBoxes(chain([N('start'), N('process', 'secret ← 7'), N('output', 'peek()'), N('end')]), [peek])));
+  assert.strictEqual(r.status, 'error');
+  assert.strictEqual(r.error.box, 0); assert.strictEqual(r.error.node, 1);
+  assert.ok(/secret has no value yet/.test(r.error.msg));
+});
+
+test('boxes: a Process line is not carried out twice when a later line calls a box', function () {
+  var c = withBoxes(chain([N('start'), N('process', 'i ← 0'), N('process', 'i ← i + 1\ns ← square(i) + square(i + 1)\ni ← i + 1'), N('output', 'i, s'), N('end')]), [SQUARE()]);
+  assert.deepStrictEqual(outOf(c), ['2 5']);
+});
+
+test('boxes: recursion works, and runaway recursion is stopped', function () {
+  var c = withBoxes(chain([N('start'), N('input', 'n'), N('output', 'fact(n)'), N('end')]), [FACT()]);
+  assert.deepStrictEqual(outOf(c, ['5']), ['120']);
+  assert.deepStrictEqual(outOf(c, ['1']), ['1']);
+  var forever = box('forever', [N('start', 'n'), N('end', 'forever(n + 1)')]);
+  var r = FLOW.finish(FLOW.start(withBoxes(chain([N('start'), N('output', 'forever(1)'), N('end')]), [forever])));
+  assert.strictEqual(r.status, 'error');
+  assert.ok(/waiting on one another/.test(r.error.msg), r.error.msg);
+});
+
+test('boxes: a box that gives nothing back is a line of its own, and can write and read', function () {
+  var show2 = box('show2', [N('start', 'a, b'), N('output', '"sum:", a + b'), N('end', '')]);
+  var c = withBoxes(chain([N('start'), N('process', 'show2(1, 2)\nshow2(10, 20)'), N('end')]), [show2]);
+  assert.deepStrictEqual(FLOW.check(c), []);
+  assert.deepStrictEqual(outOf(c), ['sum: 3', 'sum: 30']);
+  var bad = withBoxes(chain([N('start'), N('process', 'x ← show2(1, 2)'), N('end')]), [show2]);
+  assert.ok(/gives nothing back/.test(FLOW.check(bad)[0].msg), FLOW.check(bad)[0].msg);
+  // a box with a result may also be called on its own; the result is dropped
+  assert.deepStrictEqual(outOf(withBoxes(chain([N('start'), N('process', 'square(3)'), N('output', '"ok"'), N('end')]), [SQUARE()])), ['ok']);
+  // a box may ask the user itself
+  var ask = box('ask', [N('start', ''), N('input', 'v'), N('end', 'v * 2')]);
+  assert.deepStrictEqual(outOf(withBoxes(chain([N('start'), N('output', 'ask() + ask()'), N('end')]), [ask]), ['4', '5']), ['18']);
+});
+
+test('boxes: stepping goes into the box and comes back to the shape that called', function () {
+  var c = withBoxes(chain([N('start'), N('process', 'y ← square(4)'), N('output', 'y'), N('end')]), [SQUARE()]);
+  var r = FLOW.start(c), seen = [];
+  while (r.status === 'running') { seen.push((r.box === null ? 'main' : 'box' + r.box) + ':' + r.at + '@' + r.depth); r.step(); }
+  assert.deepStrictEqual(seen, ['main:0@0', 'main:1@0', 'box0:0@1', 'box0:1@1', 'main:1@0', 'main:2@0', 'main:3@0']);
+  assert.strictEqual(r.steps, 6);                 // the Process is counted once, though it is visited twice
+  assert.deepStrictEqual(r.out, ['16']);
+  // while inside, the box's own variables are the ones shown, and the caller's are still there underneath
+  var q = FLOW.start(c); q.step(); q.step();
+  assert.strictEqual(q.box, 0); assert.deepStrictEqual(q.names, ['x']); assert.strictEqual(q.vars.x, 4);
+  var fr = q.frames();
+  assert.strictEqual(fr.length, 2); assert.strictEqual(fr[0].box, null); assert.strictEqual(fr[0].at, 1); assert.strictEqual(fr[1].box, 0);
+  q.step(); assert.deepStrictEqual(q.lastEdge, { from: 0, port: 0, box: 0 });
+});
+
+test('boxes: checks on names, givens, results and calls', function () {
+  function msgs(c) { return FLOW.check(c).map(function (p) { return (p.box === undefined ? 'main' : 'box' + p.box) + ' ' + p.code + ': ' + p.msg; }); }
+  function one(c, re) { var m = msgs(c); assert.ok(m.some(function (x) { return re.test(x); }), m.join('\n')); }
+  var main = function (text) { return chain([N('start'), N('output', text), N('end')]); };
+  one(withBoxes(main('square(1, 2)'), [SQUARE()]), /main parse: square is given 1 value, but this hands it 2\./);
+  one(withBoxes(main('max2()'), [MAX2()]), /max2 is given 2 values, but this hands it none\./);
+  one(withBoxes(main('cube(2)'), [SQUARE()]), /There is no box called cube in this chart\./);
+  one(main('sqrt(2)'), /Functions like sqrt\( \) are not part of the notation\./);
+  one(withBoxes(main('1'), [box('2fast', [N('start'), N('end')])]), /box0 box-name: A box’s name is letters/);
+  one(withBoxes(main('1'), [box('', [N('start'), N('end')])]), /box0 box-name: This box needs a name\./);
+  one(withBoxes(main('1'), [box('mod', [N('start'), N('end')])]), /mod is a word of the notation/);
+  one(withBoxes(main('1'), [SQUARE(), SQUARE()]), /box1 box-name: Two boxes are both called square\./);
+  one(withBoxes(main('1'), [box('f', [N('start', 'a, a'), N('end', 'a')])]), /box0 parse: a is listed twice\./);
+  one(withBoxes(main('1'), [box('f', [N('start', 'a + 1'), N('end', 'a')])]), /box0 parse: A box’s Start lists the names it is given/);
+  one(withBoxes(main('1'), [box('f', [N('start', 'a'), N('decision', 'a > 0'), N('end', 'a'), N('end', '')],
+    [{ from: 0, port: 0, to: 1 }, { from: 1, port: 0, to: 2 }, { from: 1, port: 1, to: 3 }])]), /box0 no-result: This End gives nothing back/);
+  one(withBoxes(main('1'), [box('f', [N('start', 'a'), N('process', ''), N('end', 'a')])]), /box0 empty/);
+  one(withBoxes(main('1'), [{ name: 'f', nodes: [N('start', 'a')], edges: [] }]), /box0 no-end: The box needs an End\./);
+  // a chart whose box has a problem will not run
+  assert.strictEqual(FLOW.start(withBoxes(main('1'), [box('f', [N('start', 'a'), N('process', ''), N('end', 'a')])])).status, 'blocked');
+  // a box that is never called is not a problem
+  assert.deepStrictEqual(FLOW.check(withBoxes(main('1'), [SQUARE()])), []);
+  // "given" and "result" may be written out
+  assert.deepStrictEqual(outOf(withBoxes(main('f(2, 3)'), [box('f', [N('start', 'given a, b'), N('end', 'result a * b')])])), ['6']);
+});
+
+test('boxes: in the main chart, Start and End text is still ignored and charts without boxes behave as before', function () {
+  assert.deepStrictEqual(FLOW.check(chain([N('start', 'a, b'), N('end', 'a + b')])), []);
+  assert.ok(FLOW.parseNode('start', 'a, b', { inBox: true }).ok);
+  assert.deepStrictEqual(FLOW.parseNode('start', 'a, b', { inBox: true }).ast, ['a', 'b']);
+  assert.deepStrictEqual(FLOW.parseNode('start', '', { inBox: true }).ast, []);
+  assert.strictEqual(FLOW.parseNode('end', '', { inBox: true }).ast, null);
+  assert.ok(!FLOW.parseNode('process', 'x ← f(1)').ok);
+  assert.ok(FLOW.parseNode('process', 'x ← f(1)', { boxes: { f: { index: 0, givens: 1, result: true } } }).ok);
+});
+
+test('boxes: a box can be tested on its own with givens and an expected result', function () {
+  var c = withBoxes(chain([N('start'), N('end')]), [MAX2(), FACT(), box('quiet', [N('start', 'a'), N('output', 'a'), N('end', '')])]);
+  assert.ok(FLOW.runBoxTest(c, { box: 'max2', given: ['3', '9'], result: '9' }).pass);
+  assert.ok(FLOW.runBoxTest(c, { box: 'max2', given: [7, 2], result: 7 }).pass);
+  assert.ok(FLOW.runBoxTest(c, { box: 'fact', given: ['6'], result: '720' }).pass);
+  var wrong = FLOW.runBoxTest(c, { box: 'max2', given: ['3', '9'], result: '3' });
+  assert.ok(!wrong.pass); assert.strictEqual(wrong.why, 'mismatch'); assert.strictEqual(wrong.got, 9);
+  assert.strictEqual(FLOW.runBoxTest(c, { box: 'quiet', given: ['1'], result: '1' }).why, 'no-result');
+  assert.strictEqual(FLOW.runBoxTest(c, { box: 'nope', given: [], result: '1' }).why, 'blocked');
+  var few = FLOW.runBoxTest(c, { box: 'max2', given: ['3'], result: '3' });
+  assert.strictEqual(few.why, 'blocked'); assert.ok(/max2 is given 2 values, but the test hands it 1\./.test(few.problems[0].msg), few.problems[0].msg);
+  assert.strictEqual(FLOW.runBoxTest(c, { box: 'max2', given: ['3', 'x'], result: '3' }).why, 'error');      // comparing a number with text
+  assert.strictEqual(FLOW.runBoxTest(c, { box: 'max2', given: ['3', '9'], result: 'nine' }).why, 'mismatch');
+  var r = FLOW.finish(FLOW.startBox(c, 'fact', [4]));
+  assert.strictEqual(r.status, 'done'); assert.strictEqual(r.result, 24);
+});
+
+test('boxes: a loop inside a box, called in a loop', function () {
+  /* sumto(n): total <- 0, i <- 1; while i <= n: total += i, i += 1; result total */
+  var sumto = box('sumto', [N('start', 'n'), N('process', 'total ← 0\ni ← 1'), N('decision', 'i <= n'), N('process', 'total ← total + i\ni ← i + 1'), N('end', 'total')],
+    [{ from: 0, port: 0, to: 1 }, { from: 1, port: 0, to: 2 }, { from: 2, port: 0, to: 3 }, { from: 3, port: 0, to: 2 }, { from: 2, port: 1, to: 4 }]);
+  var main = { nodes: [N('start'), N('process', 'k ← 1'), N('decision', 'k <= 4'), N('output', 'sumto(k)'), N('process', 'k ← k + 1'), N('end')],
+    edges: [{ from: 0, port: 0, to: 1 }, { from: 1, port: 0, to: 2 }, { from: 2, port: 0, to: 3 }, { from: 3, port: 0, to: 4 }, { from: 4, port: 0, to: 2 }, { from: 2, port: 1, to: 5 }] };
+  assert.deepStrictEqual(outOf(withBoxes(main, [sumto])), ['1', '3', '6', '10']);
+  // the step limit still stops a box that never ends
+  var spin = box('spin', [N('start', ''), N('decision', '1 = 1'), N('end', '')], [{ from: 0, port: 0, to: 1 }, { from: 1, port: 0, to: 1 }, { from: 1, port: 1, to: 2 }]);
+  var r = FLOW.finish(FLOW.start(withBoxes(chain([N('start'), N('process', 'spin()'), N('end')]), [spin]), { limit: 500 }));
+  assert.ok(r.status === 'limit' || FLOW.check(withBoxes(chain([N('start'), N('process', 'spin()'), N('end')]), [spin])).length > 0);
+});
+
 console.log(passed + ' passed, ' + failed + ' failed');
 process.exit(failed ? 1 : 0);
