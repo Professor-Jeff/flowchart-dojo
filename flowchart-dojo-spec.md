@@ -403,7 +403,8 @@ OUT OF SCOPE FOR VERSION 1
 --------------------------
 - Lists (indexing, length). The version field in the link is what allows
   these to be added later without breaking old submissions.
-- Subroutine or function nodes.
+- Subroutine or function nodes. (Designed but not built: see FUNCTION
+  BOXES.)
 - A "show as Python / show as C++" view of the chart.
 - Recording the editing history, edit counts or run counts in the link.
 - Draggable bend points on arrows, and automatic layout.
@@ -496,6 +497,137 @@ DEMO PLAYBACK (as built)
   a chart of theirs for the prompt, it asks before replacing it.
 - Only "Even or odd" has a demo, because a demo shows a full correct
   answer. demo=1 with any other prompt just opens that prompt.
+
+
+FUNCTION BOXES (design, not built)
+----------------------------------
+Nothing in this section exists in the page yet. It records what was
+decided in discussion, so that the build can start from it.
+
+What a box is
+- A function box is a small chart of its own, with its own Start and
+  End. A chart can hold several boxes beside its main chart.
+- A box has a name and a one-line description of what it is given and
+  what it gives back. Both are required from the start, because they
+  are what a team agrees on before splitting up work (see Sharing).
+
+Givens and result
+- The box's Start carries its givens: the names of the values handed to
+  it, as in "Given a, b, c". Givens are the box's arguments.
+- The box's End carries its result: one value or calculation, as in
+  "Result largest".
+- Exactly one result, like a function in mathematics. The result may be
+  left empty for a box that only does something (such as writing
+  output). Several results are not allowed; tuples or lists are the
+  planned way to give back more than one value later.
+- No new palette shape is needed to declare a box. "Givens" is not a
+  shape of its own: it is what the box's Start says.
+
+    Part                Says                  Python               C++
+    Start of the box    Given a, b, c         def max3(a, b, c):   int max3(int a, int b, int c)
+    End of the box      Result largest        return largest       return largest;
+    Call (main chart)   m <- max3(x, y, z)    the same             the same
+
+Calling a box
+- A call is written where a value can go: in a Process
+  (m <- max3(x, y, z)), in a Decision (max3(a, b, c) > 10) or in an
+  Output. This is the one place the notation gains function-call
+  syntax; calls to anything that is not a box in the chart stay refused
+  as now.
+- A box with no result can only be called as a step on its own, not
+  inside a calculation. This needs a call shape: the classic
+  predefined-process symbol, a rectangle with double side bars. Whether
+  calls with a result also use that shape, or only the notation, is
+  open.
+- The number of values in a call must match the number of givens. A
+  mismatch is a check, shown before running.
+
+Variables
+- Variables inside a box are local to it. The givens are the only way
+  values get in and the result is the only way a value gets out. A box
+  cannot see or change the variables of the chart that called it.
+- This is the answer to "where do variables come from": Input and
+  Process create variables in the chart they are in (as now), and a
+  given creates one in its box.
+
+Input is not an argument
+- An Input asks the person at the keyboard; a given is handed over by
+  the caller. The page never turns one into the other silently, because
+  mixing them up (input with parameters, output with return) is a
+  misunderstanding the tool should not teach.
+- A box may contain an Input shape. It then asks the user itself.
+
+"Box these shapes" (conversion)
+- With several shapes selected, an action turns them into a box and
+  replaces them with a call. The page works out the interface and shows
+  its reasoning:
+    - variables the selection uses but never sets become the givens;
+    - a variable it sets that is used afterwards becomes the result.
+- If the selection sets two or more variables that are used afterwards,
+  the action is refused and names them: there is no single result. The
+  student selects less or restructures.
+- If the selection contains an Input, the student chooses: keep it in
+  the box (the box asks the user), or lift it out, so that the Input
+  stays in the calling chart and its value is passed in as a given.
+  Lifting an Input out is always the student's choice.
+- The selection must have one way in and one way out, or it cannot be
+  replaced by a single call. The exact rule is open.
+
+Running
+- Step goes into a box at a call and comes back at its End. While
+  inside, the box's own variables are shown apart from the caller's.
+- Recursion is allowed, with a limit on call depth alongside the
+  existing step limit.
+
+Tests
+- A prompt can test a box directly: the test supplies the givens and
+  the expected result, with nothing typed and nothing written. This is
+  in addition to the existing input/output tests on the main chart.
+
+Where boxes live
+- One chart per tab above the canvas: the main chart and each box.
+  Boxes are not drawn nested inside the main chart.
+
+Links
+- The packed chart needs a new format version that holds a list of
+  charts (main chart plus boxes, each box with its name, description,
+  givens and result) where version 1 holds exactly one. Version 1 links
+  keep working.
+- The 4,000-character cap on a submission link stays. Whether the
+  60-shape limit applies per chart or to the whole link is open.
+
+Sharing boxes (later, after boxes themselves)
+- The aim is for students to share boxes through Canvas and build
+  larger systems together. Because a box takes only its givens and
+  gives back only its result, it can be moved from one student's chart
+  to another's without breaking anything.
+- "Share this box" makes a link holding just that box; "Add a box from
+  a link" copies it into the chart as a new tab. It is a copy, not a
+  live connection.
+- A link with one box and a link with a whole system use the same
+  format (the list of charts above), so sharing needs no second format.
+- To be decided when it is built: a box that calls other boxes must
+  carry them along; two boxes with the same name need a rule (rename on
+  import, or ask); a large system will be several links, not one; a
+  submission should show which boxes were imported and which the
+  student built, under the seal; a shared box link carries no name by
+  default, since Canvas already shows who posted it.
+
+Decided
+- Inputs are never turned into arguments automatically.
+- Givens on the box's Start, result on its End; no "givens" shape.
+- Variables in a box are local.
+- Exactly one result, or none. Tuples or lists later for more.
+- Every box has a name and a description.
+- The new link format holds a list of charts.
+
+Open
+- Whether a call with a result needs its own shape.
+- The exact rule for which selections can be boxed.
+- Shape limit per chart or per link.
+- The notation for the givens and the result (the wording "Given" and
+  "Result", and whether the result may be a calculation or only a
+  variable).
 
 
 BUILD ORDER
