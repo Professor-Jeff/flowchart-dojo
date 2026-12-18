@@ -450,8 +450,9 @@ DEMO PLAYBACK (as built)
   has been seen to its end; after that, clicking it jumps to its start.
   The slider is not held back.
 - Motion during the build, when going forward one move: a new shape
-  flies in from its palette button as if dragged, and End slides when it
-  is moved. Jumping with the slider shows no motion, and neither does a
+  flies in from its palette button as if dragged, End slides when it is
+  moved, and a new arrow draws itself from the dot to the shape it
+  points at. Jumping with the slider shows no motion, and neither does a
   browser set to reduce motion.
 - The demo chart has a Process (r <- n mod 2) so that every kind of shape
   appears.

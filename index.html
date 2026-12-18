@@ -1332,12 +1332,23 @@ function demoShow(i) {
   demoButtons();
 }
 /* a little motion for the build: a new shape flies in from the palette, as if
-   dragged, and a moved shape slides to its new place. The chart itself is
+   dragged, a moved shape slides to its new place, and a new arrow draws itself. The chart itself is
    already in its final state; only the picture moves.                       */
 var dGhost = null;
 function demoMotion(prev, f) {
   if (dGhost) { dGhost.remove(); dGhost = null; }
-  if (!prev || f.focus === null || (window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches)) return;
+  if (!prev || (window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches)) return;
+  if (f.edge) {             // a new arrow draws itself from the dot to the shape it points at; its head appears when it arrives
+    var hitLine = svg.querySelector('.edgehit[data-edge="' + S.nodes[f.edge.from].id + ':' + f.edge.port + '"]'), line = hitLine && hitLine.previousSibling;
+    if (!line || !line.animate || !line.getTotalLength) return;
+    var len = line.getTotalLength(), head = line.getAttribute('marker-end');
+    line.removeAttribute('marker-end');
+    var d = line.animate([{ strokeDasharray: len + ' ' + len, strokeDashoffset: len }, { strokeDasharray: len + ' ' + len, strokeDashoffset: 0 }],
+      { duration: Math.max(280, Math.round(700 * Number($('dSpeed').value))), easing: 'ease-in-out' });
+    d.onfinish = d.oncancel = function () { line.setAttribute('marker-end', head); };
+    return;
+  }
+  if (f.focus === null) return;
   var g = svg.querySelector('g.node[data-node="' + S.nodes[f.focus].id + '"]');
   if (!g || !g.animate) return;
   var n = f.chart.nodes[f.focus], was = prev.chart.nodes[f.focus];
