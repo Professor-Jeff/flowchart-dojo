@@ -799,7 +799,7 @@ $('testBtn').onclick = function () {
 var HINT = {
   input: 'The <b>variable</b> to read a value into, such as <code>n</code>. For several, use commas: <code>a, b</code>.',
   output: 'What to write: a variable, text in quotes, or a calculation, such as <code>total</code> or <code>"Sum:", a + b</code>.',
-  process: 'One per line: a variable, an arrow, then its new value, such as <code>total \u2190 total + n</code>. Type <code>&lt;-</code> or <code>=</code> for the arrow.',
+  process: 'One per line: a variable, an arrow, then its new value, such as <code>total \u2190 total + n</code>. The first time you set a variable, that creates it. Type <code>&lt;-</code> or <code>=</code> for the arrow.',
   start: 'Every run begins at <b>Start</b> and follows the arrows, one shape at a time. Start has one arrow out, to the first step.<small>Start holds no text. Click anywhere to close this.</small>',
   end: 'A run is finished when it reaches <b>End</b>. Every path through the chart must lead here: a run that never arrives has either crashed or is going round forever.<small>End holds no text. Click anywhere to close this.</small>',
   decision: 'A yes/no question, such as <code>n mod 2 = 0</code> or <code>a &gt;= b</code>. Combine with <code>and</code>, <code>or</code>, <code>not</code>.'
