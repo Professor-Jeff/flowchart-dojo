@@ -270,7 +270,7 @@
       <details class="help">
         <summary>How to write inside the shapes</summary>
         <table>
-          <tr><td><b>Input</b></td><td>the names to read: <code>n</code> or <code>a, b</code></td></tr>
+          <tr><td><b>Input</b></td><td>the variable to read a value into: <code>n</code> (or several: <code>a, b</code>)</td></tr>
           <tr><td><b>Output</b></td><td>what to write: <code>total</code> or <code>"Sum:", a + b</code></td></tr>
           <tr><td><b>Process</b></td><td>set a value, one per line: <code>total ← total + n</code> (you can type <code>&lt;-</code> or <code>=</code> for the arrow)</td></tr>
           <tr><td><b>Decision</b></td><td>a yes/no question: <code>n mod 2 = 0</code>, <code>a &gt;= b and a &gt;= c</code></td></tr>
@@ -317,7 +317,7 @@
 <script src="flow-core.js?v=2"></script>
 <script src="flow-pack.js?v=1"></script>
 <script src="flow-bank.js?v=1"></script>
-<script src="flow-demo.js?v=1"></script>
+<script src="flow-demo.js?v=2"></script>
 <script>
 (function () {
 'use strict';
@@ -412,7 +412,7 @@ function wrap(line, max) {
   });
   out.push(cur); return out;
 }
-var PLACEHOLDER = { input: 'names to read', output: 'what to write', process: 'set a value', decision: 'yes/no question' };
+var PLACEHOLDER = { input: 'variable name', output: 'what to write', process: 'set a variable', decision: 'yes/no question' };
 function geom(n) {
   var g = { lines: [], empty: false, cap: 0 };
   if (n.kind === 'start' || n.kind === 'end') { g.lines = [NAME[n.kind]]; g.w = 96; g.h = 36; return g; }
