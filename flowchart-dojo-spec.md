@@ -435,6 +435,25 @@ COPY AS MERMAID (as built)
   Mermaid entity codes, and line breaks as <br/>.
 
 
+ZOOM, PAN AND SELECTING SEVERAL SHAPES (as built)
+-------------------------------------------------
+- Zoom runs from 25% to 250%. Toolbar: minus, the percentage (click for
+  100%), plus, Fit (the whole chart) and Selection (the selected shapes).
+  Keys, while the canvas is in use: Ctrl or Cmd with + / - / 0, Shift+1
+  for Fit, Shift+2 for Selection. Ctrl or Cmd with the scroll wheel, or
+  a trackpad pinch, zooms about the pointer. The browser's own zoom keys
+  still work when the canvas is not in use.
+- Zoom is a view setting only: it is not saved and not in any link.
+- Pan: drag the empty background, or drag with the middle button; the
+  scroll bars and wheel still work. In read-only views and the demo,
+  dragging anywhere on the canvas pans. A finger scrolls as before.
+- Ctrl or Cmd with A selects every shape. Shift-click adds a shape to
+  the selection or takes it out. Selected shapes drag, nudge with the
+  arrow keys and delete together; the group stops at the canvas edge as
+  one. A plain click on one shape, or on the background, ends it.
+- There is no drag-a-box selection: dragging the background pans.
+- Zoom and pan work in read-only views; selecting does not.
+
 DEMO PLAYBACK (as built)
 ------------------------
 - A demo link, #demo=1&b=evenodd, plays a guided build of a correct chart

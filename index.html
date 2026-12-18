@@ -35,6 +35,11 @@
   #ghost { position: fixed; z-index: 20; pointer-events: none; padding: .3rem .6rem; border-radius: 6px; background: #1f2328; color: #fff; font-size: .85rem; transform: translate(-50%, -50%); opacity: .9; }
   /* canvas */
   #scroller { position: relative; overflow: auto; height: min(70vh, 760px); min-height: 380px; border: 1px solid var(--line); border-radius: 8px; background: #fff; }
+  .zoom { display: inline-flex; }
+  .zoom button { border-radius: 0; margin-left: -1px; padding: .35rem .55rem; }
+  .zoom button:first-child { border-radius: 6px 0 0 6px; margin-left: 0; } .zoom button:last-child { border-radius: 0 6px 6px 0; }
+  #zPct { min-width: 3.4rem; font-variant-numeric: tabular-nums; }
+  #canvas.panning { cursor: grabbing; }
   #canvas { display: block; user-select: none; -webkit-user-select: none; }
   #canvas text, .dGhost text { font: 13px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; fill: var(--ink); pointer-events: none; }
   #canvas text.cap, .dGhost text.cap { font: 600 9px system-ui, sans-serif; letter-spacing: .06em; fill: #57606a; }
@@ -269,6 +274,10 @@
         <button id="delBtn" title="Delete the selected shape or arrow (Delete key)">Delete</button>
         <span class="grow"></span>
         <span class="meta" id="count"></span>
+        <span class="zoom" role="group" aria-label="Zoom">
+          <button id="zOut" title="Zoom out (Ctrl or ⌘ with −)" aria-label="Zoom out">−</button><button id="zPct" title="Back to 100% (Ctrl or ⌘ with 0)">100%</button><button id="zIn" title="Zoom in (Ctrl or ⌘ with +)" aria-label="Zoom in">+</button>
+          <button id="zFit" title="Show the whole chart (Shift 1)">Fit</button><button id="zSel" title="Zoom to the selected shapes (Shift 2). Ctrl or ⌘ with A selects every shape.">Selection</button>
+        </span>
         <button id="mermaidBtn" title="Copy this chart as Mermaid text, for pasting into notes, Markdown or slides">Copy as Mermaid</button>
         <button id="resetBtn">Start over</button>
         <button id="submitBtn" class="primary">Submit…</button>
@@ -303,6 +312,8 @@
           <tr><td><b>Arithmetic</b></td><td><code>+ - * /</code>, and <code>div</code> and <code>mod</code> for whole-number division and remainder. <code>/</code> always gives the exact answer (7 / 2 is 3.5).</td></tr>
           <tr><td><b>Negatives</b></td><td><code>div</code> rounds down and <code>mod</code> takes the sign of the divisor: -7 div 3 is -3 and -7 mod 3 is 2 (as in Python; C++ gives -2 and -1).</td></tr>
           <tr><td><b>Keys</b></td><td>Delete removes the selection, Enter edits, arrow keys nudge a shape, ⌘Z / Ctrl+Z undoes.</td></tr>
+          <tr><td><b>Selecting</b></td><td>⌘A / Ctrl+A selects every shape; Shift-click adds a shape or takes it out. Selected shapes move, nudge and delete together.</td></tr>
+          <tr><td><b>View</b></td><td>Drag the empty background to move around. ⌘ / Ctrl with <code>+</code>, <code>-</code> or <code>0</code> zooms in, out or back to 100% (so does ⌘ / Ctrl with the scroll wheel, or a pinch on a trackpad). Shift+1 shows the whole chart, Shift+2 the selected shapes.</td></tr>
         </table>
       </details>
     </section>
@@ -380,6 +391,19 @@ var svg = $('canvas'), scroller = $('scroller'), editor = $('editor');
 var S = { nodes: [], edges: [], nextId: 1 };
 var sel = null;        // { type: 'node', id } or { type: 'edge', from, port }
 var drag = null, editing = null, lastTap = { id: null, at: 0 };
+var Z = 1, ZMIN = 0.25, ZMAX = 2.5;      // zoom: how many screen pixels one unit of the chart takes. A view setting only: never saved.
+/* several shapes can be selected: sel is the main one, also.ids the others. also only counts while sel is still the shape it was made for. */
+var also = { of: null, ids: [] };
+function selIds() {
+  if (!sel || sel.type !== 'node') return [];
+  var ids = [sel.id];
+  if (also.of === sel.id) also.ids.forEach(function (id) { if (ids.indexOf(id) < 0 && byId(id)) ids.push(id); });
+  return ids;
+}
+function setSelIds(ids) {
+  if (!ids.length) { sel = null; also = { of: null, ids: [] }; }
+  else { sel = { type: 'node', id: ids[0] }; also = { of: ids[0], ids: ids.slice(1) }; }
+}
 
 function byId(id) { for (var i = 0; i < S.nodes.length; i++) if (S.nodes[i].id === id) return S.nodes[i]; return null; }
 function addNode(kind, x, y, text) {
@@ -526,8 +550,8 @@ function render() {
   var took = run && run.lastEdge ? runIds[run.lastEdge.from] + ':' + run.lastEdge.port : null;
   var G = {}, maxX = 0, maxY = 0;
   S.nodes.forEach(function (n) { var g = G[n.id] = geom(n); maxX = Math.max(maxX, n.x * CELL + g.w / 2); maxY = Math.max(maxY, n.y * CELL + g.h / 2); });
-  var W = Math.max(scroller.clientWidth - 2, maxX + 240), H = Math.max(scroller.clientHeight - 2, maxY + 240);
-  svg.setAttribute('width', W); svg.setAttribute('height', H);
+  var W = Math.max((scroller.clientWidth - 2) / Z, maxX + 240), H = Math.max((scroller.clientHeight - 2) / Z, maxY + 240), picked = selIds();
+  svg.setAttribute('width', Math.floor(W * Z)); svg.setAttribute('height', Math.floor(H * Z)); svg.setAttribute('viewBox', '0 0 ' + W + ' ' + H);
   svg.textContent = '';
   var defs = el('defs', {}, svg);
   el('circle', { cx: 1, cy: 1, r: 1, fill: '#d8dee4' }, el('pattern', { id: 'dots', width: CELL, height: CELL, patternUnits: 'userSpaceOnUse', x: -1, y: -1 }, defs));
@@ -551,7 +575,7 @@ function render() {
 
   S.nodes.forEach(function (n) {
     var g = G[n.id], bad = n.kind !== 'start' && n.kind !== 'end' && !g.empty && !FLOW.parseNode(n.kind, n.text).ok;
-    var cls = 'node k-' + n.kind + (sel && sel.type === 'node' && sel.id === n.id ? ' sel' : '') + (bad ? ' bad' : '') + (drag && drag.type === 'wire' && drag.over === n.id ? ' target' : '') + (n.id === errId ? ' err' : n.id === nowId ? ' now' : '');
+    var cls = 'node k-' + n.kind + (picked.indexOf(n.id) >= 0 ? ' sel' : '') + (bad ? ' bad' : '') + (drag && drag.type === 'wire' && drag.over === n.id ? ' target' : '') + (n.id === errId ? ' err' : n.id === nowId ? ' now' : '');
     var grp = el('g', { 'class': cls, 'data-node': n.id, transform: 'translate(' + n.x * CELL + ',' + n.y * CELL + ')' }, gNodes);
     el('path', { d: shapePath(n.kind, g.w, g.h), 'class': 'shape' }, grp);
     if (g.cap) el('text', { x: 0, y: -g.h / 2 + 13, 'text-anchor': 'middle', 'class': 'cap' }, grp, n.kind === 'input' ? 'INPUT' : 'OUTPUT');
@@ -578,13 +602,17 @@ function render() {
 function chrome() {
   $('undoBtn').disabled = !undoStack.length; $('redoBtn').disabled = !redoStack.length;
   var n = sel && sel.type === 'node' ? byId(sel.id) : null;
-  $('editBtn').disabled = !n || n.kind === 'start' || n.kind === 'end';
+  var many = selIds().length;
+  $('editBtn').disabled = !n || many > 1 || n.kind === 'start' || n.kind === 'end';
   $('delBtn').disabled = !sel;
+  $('zPct').textContent = Math.round(Z * 100) + '%'; $('zOut').disabled = Z <= ZMIN; $('zIn').disabled = Z >= ZMAX;
+  $('zSel').disabled = !many; $('zFit').disabled = !S.nodes.length;
   $('count').textContent = S.nodes.length + ' of ' + LIMITS.nodes + ' shapes';
   var full = S.nodes.length >= LIMITS.nodes, hasStart = S.nodes.some(function (x) { return x.kind === 'start'; });
   Array.prototype.forEach.call(document.querySelectorAll('.pal'), function (b) { b.disabled = full || (b.dataset.kind === 'start' && hasStart); b.hidden = b.dataset.kind === 'decision' && noDecision; });
   var st = $('status'), msg = '', bad = false;
   if (drag && drag.type === 'wire') msg = 'Let go over the shape this arrow should point to.';
+  else if (many > 1) msg = many + ' shapes selected. Drag one to move them together. Delete removes them all.';
   else if (n && n.kind !== 'start' && n.kind !== 'end') {
     var r = n.text.trim() ? FLOW.parseNode(n.kind, n.text) : null;
     if (r && !r.ok) { msg = NAME[n.kind] + ': ' + r.msg; bad = true; }
@@ -621,7 +649,7 @@ function startRun(caseNo) {
 function finished() { return run && (run.status === 'done' || run.status === 'error' || run.status === 'limit'); }
 function reveal(id) {
   var n = byId(id); if (!n) return;
-  var x = n.x * CELL, y = n.y * CELL, mx = 110, my = 90;
+  var x = n.x * CELL * Z, y = n.y * CELL * Z, mx = 110, my = 90;
   if (x - mx < scroller.scrollLeft) scroller.scrollLeft = Math.max(0, x - mx); else if (x + mx > scroller.scrollLeft + scroller.clientWidth) scroller.scrollLeft = x + mx - scroller.clientWidth;
   if (y - my < scroller.scrollTop) scroller.scrollTop = Math.max(0, y - my); else if (y + my > scroller.scrollTop + scroller.clientHeight) scroller.scrollTop = y + my - scroller.clientHeight;
 }
@@ -788,7 +816,7 @@ function openEditor(id) {
   closeEditor(true);
   if (n.kind === 'start' || n.kind === 'end') {        // nothing to type: just say what the shape is for, until the next click or key
     sel = { type: 'node', id: id }; render();
-    placeHint(HINT[n.kind], n.x * CELL, n.y * CELL + geom(n).h / 2 + 8, 290);
+    placeHint(HINT[n.kind], n.x * CELL * Z, (n.y * CELL + geom(n).h / 2) * Z + 8, 290);
     return;
   }
   sel = { type: 'node', id: id }; render();
@@ -797,9 +825,10 @@ function openEditor(id) {
   editor.value = n.text;
   editor.placeholder = PLACEHOLDER[n.kind];
   editor.style.width = w + 'px'; editor.style.height = h + 'px';
-  editor.style.left = Math.max(2, n.x * CELL - w / 2) + 'px'; editor.style.top = Math.max(2, n.y * CELL - h / 2) + 'px';
+  var ex = Math.max(2, n.x * CELL - w / 2) * Z, ey = Math.max(2, n.y * CELL - h / 2) * Z;      // the box is scaled with the chart, so it sits exactly over the shape
+  editor.style.left = ex + 'px'; editor.style.top = ey + 'px'; editor.style.transformOrigin = '0 0'; editor.style.transform = Z === 1 ? '' : 'scale(' + Z + ')';
   placeHint(HINT[n.kind] + '<small>' + (n.kind === 'process' ? 'Enter starts a new line. Click away when done, or press Esc to cancel.' : 'Press Enter when done, or Esc to cancel.') + '</small>',
-    n.x * CELL, Math.max(2, n.y * CELL - h / 2) + h + 6, Math.max(w, 270));
+    n.x * CELL * Z, ey + h * Z + 6, Math.max(w, 270));
   editor.hidden = false; editor.focus(); editor.select();
 }
 function closeEditor(keep) {
@@ -824,23 +853,43 @@ document.addEventListener('pointerdown', function () { if (editing === null) $('
 document.addEventListener('keydown', function () { if (editing === null) $('edHint').hidden = true; }, true);
 
 /* ================= mouse and touch on the canvas ================= */
-function pt(ev) { var r = svg.getBoundingClientRect(); return { x: ev.clientX - r.left, y: ev.clientY - r.top }; }
+/* move a group of shapes together: from = where each one started, dx, dy = how far in grid cells. The group stops at the edges as one. */
+function nudge(from, dx, dy) {
+  var changed = false;
+  from.forEach(function (f) { dx = clamp(dx, 3 - f.x, MAXX - f.x); dy = clamp(dy, 1 - f.y, MAXY - f.y); });
+  from.forEach(function (f) { var m = byId(f.id); if (m && (m.x !== f.x + dx || m.y !== f.y + dy)) { m.x = f.x + dx; m.y = f.y + dy; changed = true; } });
+  return changed;
+}
+function pt(ev) { var r = svg.getBoundingClientRect(); return { x: (ev.clientX - r.left) / Z, y: (ev.clientY - r.top) / Z }; }      // in chart units, whatever the zoom
 function nodeUnder(ev) {
   var hit = document.elementFromPoint(ev.clientX, ev.clientY), g = hit && hit.closest ? hit.closest('g.node') : null;
   return g ? Number(g.getAttribute('data-node')) : null;
 }
 svg.addEventListener('pointerdown', function (ev) {
+  var p = pt(ev), t = ev.target, h = t.closest('.handle'), ng = t.closest('g.node'), eg = t.closest('.edgehit'), bg = !h && !ng && !eg;
+  /* panning: drag the empty background (anything at all in a read-only view), or drag with the middle button. A finger scrolls the canvas by itself. */
+  if (ev.button === 1 || (!ev.button && ev.pointerType !== 'touch' && (bg || readOnly))) {
+    if (!readOnly) closeEditor(true);
+    drag = { type: 'pan', cx: ev.clientX, cy: ev.clientY, sl: scroller.scrollLeft, st: scroller.scrollTop, moved: false, clear: bg && !ev.button && !readOnly };
+    try { svg.setPointerCapture(ev.pointerId); } catch (e) {}
+    ev.preventDefault(); svg.focus({ preventScroll: true }); svg.classList.add('panning');
+    return;
+  }
   if (ev.button || readOnly) return;
   closeEditor(true);
-  var p = pt(ev), t = ev.target, h = t.closest('.handle'), ng = t.closest('g.node'), eg = t.closest('.edgehit');
   if (h) {
     var from = Number(h.getAttribute('data-node'));
     sel = { type: 'node', id: from };
     drag = { type: 'wire', from: from, port: Number(h.getAttribute('data-handle')), x: p.x, y: p.y, over: null };
   } else if (ng) {
-    var n = byId(Number(ng.getAttribute('data-node')));
-    sel = { type: 'node', id: n.id };
-    drag = { type: 'move', id: n.id, ox: p.x - n.x * CELL, oy: p.y - n.y * CELL, sx: p.x, sy: p.y, moved: false };
+    var n = byId(Number(ng.getAttribute('data-node'))), ids = selIds(), at = ids.indexOf(n.id);
+    if (ev.shiftKey) {                       // Shift-click adds a shape to the selection, or takes it out
+      if (at >= 0) ids.splice(at, 1); else ids.unshift(n.id);
+      setSelIds(ids); svg.focus({ preventScroll: true }); render();
+      return;
+    }
+    if (at < 0 || ids.length < 2) { sel = { type: 'node', id: n.id }; also = { of: null, ids: [] }; ids = [n.id]; }      // pressing one of several selected shapes keeps them all, to drag together
+    drag = { type: 'move', id: n.id, sx: p.x, sy: p.y, moved: false, from: ids.map(function (id) { var m = byId(id); return { id: id, x: m.x, y: m.y }; }) };
   } else if (eg) {
     var k = eg.getAttribute('data-edge').split(':'); sel = { type: 'edge', from: Number(k[0]), port: Number(k[1]) };
   } else sel = null;
@@ -850,12 +899,17 @@ svg.addEventListener('pointerdown', function (ev) {
 });
 svg.addEventListener('pointermove', function (ev) {
   if (!drag) return;
+  if (drag.type === 'pan') {
+    var mx = ev.clientX - drag.cx, my = ev.clientY - drag.cy;
+    if (!drag.moved && Math.abs(mx) + Math.abs(my) < 4) return;
+    drag.moved = true; scroller.scrollLeft = drag.sl - mx; scroller.scrollTop = drag.st - my;
+    return;
+  }
   var p = pt(ev);
   if (drag.type === 'move') {
-    if (!drag.moved && Math.abs(p.x - drag.sx) + Math.abs(p.y - drag.sy) < 5) return;
+    if (!drag.moved && (Math.abs(p.x - drag.sx) + Math.abs(p.y - drag.sy)) * Z < 5) return;
     drag.moved = true;
-    var n = byId(drag.id), x = clamp(Math.round((p.x - drag.ox) / CELL), 3, MAXX), y = clamp(Math.round((p.y - drag.oy) / CELL), 1, MAXY);
-    if (x !== n.x || y !== n.y) { n.x = x; n.y = y; render(); }
+    if (nudge(drag.from, Math.round((p.x - drag.sx) / CELL), Math.round((p.y - drag.sy) / CELL))) render();
   } else {
     drag.x = p.x; drag.y = p.y;
     var over = nodeUnder(ev), o = over === null ? null : byId(over);
@@ -867,10 +921,12 @@ function endDrag(ev, cancelled) {
   if (!drag) return;
   var d = drag; drag = null;
   try { svg.releasePointerCapture(ev.pointerId); } catch (e) {}
+  if (d.type === 'pan') { svg.classList.remove('panning'); if (!d.moved && d.clear && !cancelled) { sel = null; render(); } return; }      // a plain click on the background clears the selection
   if (cancelled) { restore(last); return; }
   if (d.type === 'wire') { if (d.over !== null) setEdge(d.from, d.port, d.over); commit(); return; }
   if (d.moved) { lastTap.id = null; commit(); return; }
   // a tap; two quick taps on the same shape open it for typing
+  sel = { type: 'node', id: d.id }; also = { of: null, ids: [] };      // a tap on one of several selected shapes leaves just that one
   var now = Date.now();
   if (lastTap.id === d.id && now - lastTap.at < 450) { lastTap.id = null; openEditor(d.id); }
   else { lastTap = { id: d.id, at: now }; render(); }
@@ -881,14 +937,24 @@ svg.addEventListener('pointercancel', function (ev) { endDrag(ev, true); });
 /* ================= keyboard ================= */
 function deleteSelection() {
   if (!sel) return;
-  if (sel.type === 'node') removeNode(sel.id);
+  if (sel.type === 'node') selIds().forEach(removeNode);
   else S.edges = S.edges.filter(function (e) { return !(e.from === sel.from && e.port === sel.port); });
   sel = null; commit();
 }
 document.addEventListener('keydown', function (ev) {
   var tag = (ev.target.tagName || '').toLowerCase();
-  if (tag === 'textarea' || tag === 'input' || tag === 'select' || readOnly) return;
+  if (tag === 'textarea' || tag === 'input' || tag === 'select') return;
   var mod = ev.metaKey || ev.ctrlKey, k = ev.key;
+  /* zoom keys work in every view, but only while the canvas is in use, so the browser's own zoom keeps working elsewhere on the page */
+  if (document.activeElement === svg || overCanvas) {
+    if (mod && (k === '=' || k === '+')) { ev.preventDefault(); zoomTo(Z * 1.25); return; }
+    if (mod && (k === '-' || k === '_')) { ev.preventDefault(); zoomTo(Z / 1.25); return; }
+    if (mod && k === '0') { ev.preventDefault(); zoomTo(1); return; }
+    if (!mod && !ev.altKey && ev.shiftKey && ev.code === 'Digit1') { ev.preventDefault(); zoomFit(); return; }
+    if (!mod && !ev.altKey && ev.shiftKey && ev.code === 'Digit2') { ev.preventDefault(); if (selIds().length) zoomFit(selIds()); return; }
+  }
+  if (readOnly) return;
+  if (mod && (k === 'a' || k === 'A') && tag !== 'button') { ev.preventDefault(); closeEditor(true); setSelIds(S.nodes.map(function (m) { return m.id; })); svg.focus({ preventScroll: true }); render(); return; }
   if (mod && (k === 'z' || k === 'Z')) { ev.preventDefault(); if (ev.shiftKey) redo(); else undo(); return; }
   if (mod && (k === 'y' || k === 'Y')) { ev.preventDefault(); redo(); return; }
   if (mod || ev.altKey || tag === 'button' && (k === 'Enter' || k === ' ')) return;
@@ -896,9 +962,9 @@ document.addEventListener('keydown', function (ev) {
   if (k === 'Escape') { if (drag) { drag = null; restore(last); } else { sel = null; render(); } return; }
   var n = sel && sel.type === 'node' ? byId(sel.id) : null;
   if (!n) return;
-  if (k === 'Enter') { ev.preventDefault(); openEditor(n.id); return; }
+  if (k === 'Enter') { ev.preventDefault(); if (selIds().length === 1) openEditor(n.id); return; }
   var step = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[k];
-  if (step) { ev.preventDefault(); n.x = clamp(n.x + step[0], 3, MAXX); n.y = clamp(n.y + step[1], 1, MAXY); commit(); }
+  if (step) { ev.preventDefault(); nudge(selIds().map(function (id) { var m = byId(id); return { id: id, x: m.x, y: m.y }; }), step[0], step[1]); commit(); }
 });
 
 /* ================= the palette ================= */
@@ -908,7 +974,7 @@ function freeSpot() {
   if (!base) S.nodes.forEach(function (n) { if (n.kind !== 'end' && (!base || n.id > base.id)) base = n; });
   if (base) { x = base.x; y = base.y + 6; }
   else {
-    var view = { x: Math.round((scroller.scrollLeft + scroller.clientWidth / 2) / CELL), y: Math.round((scroller.scrollTop + 80) / CELL) };
+    var view = { x: Math.round((scroller.scrollLeft + scroller.clientWidth / 2) / Z / CELL), y: Math.round((scroller.scrollTop + 80) / Z / CELL) };
     x = clamp(view.x, 6, MAXX); y = Math.max(3, view.y);
   }
   function clash() { return S.nodes.some(function (n) { return Math.abs(n.x - x) < 6 && Math.abs(n.y - y) < 4; }); }
@@ -923,7 +989,7 @@ function place(kind, x, y) {
   var n = addNode(kind, x, y);
   sel = { type: 'node', id: n.id };
   commit();
-  var top = n.y * CELL - 80, bottom = n.y * CELL + 120;
+  var top = n.y * CELL * Z - 80, bottom = n.y * CELL * Z + 120;
   if (top < scroller.scrollTop) scroller.scrollTop = Math.max(0, top); else if (bottom > scroller.scrollTop + scroller.clientHeight) scroller.scrollTop = bottom - scroller.clientHeight;
   if (kind !== 'start' && kind !== 'end') openEditor(n.id);
 }
@@ -957,6 +1023,43 @@ KINDS.forEach(function (kind) {
   b.addEventListener('pointercancel', function (ev) { wasDrag = finish(ev, false); });
   b.addEventListener('click', function () { if (wasDrag) { wasDrag = false; return; } var s = freeSpot(); place(kind, s.x, s.y); });
 });
+
+/* ================= zoom ================= */
+var overCanvas = false;
+scroller.addEventListener('pointerenter', function () { overCanvas = true; });
+scroller.addEventListener('pointerleave', function () { overCanvas = false; });
+/* zoomTo(z, cx, cy): cx, cy is the point of the window that stays still (the middle of the canvas when left out) */
+function zoomTo(z, cx, cy) {
+  var r = scroller.getBoundingClientRect(), px = cx === undefined ? r.width / 2 : cx - r.left, py = cy === undefined ? r.height / 2 : cy - r.top;
+  var ux = (scroller.scrollLeft + px) / Z, uy = (scroller.scrollTop + py) / Z;
+  z = clamp(z, ZMIN, ZMAX); if (Math.abs(z - 1) < 0.04) z = 1;
+  if (z === Z) return;
+  closeEditor(true); $('edHint').hidden = true;
+  Z = z; render();
+  scroller.scrollLeft = ux * Z - px; scroller.scrollTop = uy * Z - py;
+}
+/* zoomFit(ids): show those shapes, or the whole chart when none are given, as large as fits (a whole chart is never blown up past 150%) */
+function zoomFit(ids) {
+  var list = S.nodes.filter(function (n) { return !ids || !ids.length || ids.indexOf(n.id) >= 0; });
+  if (!list.length) return;
+  var x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity, pad = 36;
+  list.forEach(function (n) { var g = geom(n); x0 = Math.min(x0, n.x * CELL - g.w / 2); x1 = Math.max(x1, n.x * CELL + g.w / 2); y0 = Math.min(y0, n.y * CELL - g.h / 2); y1 = Math.max(y1, n.y * CELL + g.h / 2); });
+  var vw = scroller.clientWidth, vh = scroller.clientHeight;
+  closeEditor(true); $('edHint').hidden = true;
+  Z = clamp(Math.min((vw - 2 * pad) / (x1 - x0), (vh - 2 * pad) / (y1 - y0)), ZMIN, ids && ids.length ? ZMAX : 1.5);
+  render();
+  scroller.scrollLeft = (x0 + x1) / 2 * Z - vw / 2; scroller.scrollTop = (y0 + y1) / 2 * Z - vh / 2;
+}
+scroller.addEventListener('wheel', function (ev) {         // Ctrl or Cmd with the wheel, or a pinch on a trackpad, zooms about the pointer
+  if (!ev.ctrlKey && !ev.metaKey) return;
+  ev.preventDefault();
+  zoomTo(Z * Math.exp(-ev.deltaY * (ev.deltaMode ? 0.05 : 0.01)), ev.clientX, ev.clientY);
+}, { passive: false });
+$('zOut').onclick = function () { zoomTo(Z / 1.25); };
+$('zIn').onclick = function () { zoomTo(Z * 1.25); };
+$('zPct').onclick = function () { zoomTo(1); };
+$('zFit').onclick = function () { zoomFit(); };
+$('zSel').onclick = function () { zoomFit(selIds()); };
 
 /* ================= buttons ================= */
 $('undoBtn').onclick = undo;
@@ -1392,7 +1495,7 @@ function demoMotion(prev, f) {
   var box = document.createElementNS(NS, 'svg'), copy = g.cloneNode(true);
   box.setAttribute('class', 'dGhost'); box.setAttribute('width', to.width + 2 * pad); box.setAttribute('height', to.height + 2 * pad);
   box.style.left = (to.left - pad) + 'px'; box.style.top = (to.top - pad) + 'px';
-  copy.setAttribute('transform', 'translate(' + (to.width / 2 + pad) + ',' + (to.height / 2 + pad) + ')');
+  copy.setAttribute('transform', 'translate(' + (to.width / 2 + pad) + ',' + (to.height / 2 + pad) + ') scale(' + Z + ')');
   box.appendChild(copy); document.body.appendChild(box); dGhost = box;
   g.style.opacity = '0';                                      // the real shape appears when the copy lands on it
   var dx = from.left + from.width / 2 - (to.left + to.width / 2), dy = from.top + from.height / 2 - (to.top + to.height / 2);
