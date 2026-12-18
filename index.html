@@ -36,9 +36,9 @@
   /* canvas */
   #scroller { position: relative; overflow: auto; height: min(70vh, 760px); min-height: 380px; border: 1px solid var(--line); border-radius: 8px; background: #fff; }
   #canvas { display: block; user-select: none; -webkit-user-select: none; }
-  #canvas text { font: 13px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; fill: var(--ink); pointer-events: none; }
-  #canvas text.cap { font: 600 9px system-ui, sans-serif; letter-spacing: .06em; fill: #57606a; }
-  #canvas text.ph { fill: #8b949e; font-style: italic; }
+  #canvas text, .dGhost text { font: 13px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; fill: var(--ink); pointer-events: none; }
+  #canvas text.cap, .dGhost text.cap { font: 600 9px system-ui, sans-serif; letter-spacing: .06em; fill: #57606a; }
+  #canvas text.ph, .dGhost text.ph { fill: #8b949e; font-style: italic; }
   #canvas text.elabel { font: 600 11px system-ui, sans-serif; fill: #3d444d; paint-order: stroke; stroke: #fff; stroke-width: 4px; stroke-linejoin: round; }
   .node { cursor: grab; touch-action: none; }
   .node .shape { stroke-width: 1.5; }
@@ -146,6 +146,8 @@
   #dSay { font-size: 1.08rem; line-height: 1.4; margin: .3rem 0 .6rem; min-height: 3em; }
   #demoBox .bar { margin-bottom: 0; }
   #dSlide { flex: 1 1 8rem; min-width: 6rem; }
+  .dGhost { position: fixed; z-index: 20; pointer-events: none; overflow: visible; filter: drop-shadow(0 8px 10px rgba(0,0,0,.28)); }
+  .dGhost .handle { display: none; }
   .split { position: relative; display: inline-flex; }
   .split > button:first-child { border-radius: 6px 0 0 6px; }
   #dTryMore { border-radius: 0 6px 6px 0; border-left: 0; padding: .35rem .5rem; }
@@ -1295,6 +1297,7 @@ $('mermaidBtn').onclick = function () {
    up from scratch, so the slider can jump anywhere. Nothing is saved.        */
 var demo = false, DF = null, dAt = 0, dMax = 0, dTimer = null, dPlaying = false;
 function demoShow(i) {
+  var cameFrom = dAt;
   dAt = clamp(i, 0, DF.length - 1);
   var f = DF[dAt], c;
   resetRun(); testRes = null; fromChart(f.chart); c = toChart();
@@ -1325,7 +1328,36 @@ function demoShow(i) {
   if (hit) hit.classList.add('demoHit');
   var show = f.focus !== null ? f.focus : f.edge ? f.chart.edges.filter(function (e) { return e.from === f.edge.from && e.port === f.edge.port; })[0].to : f.run && run.at !== null ? run.at : null;
   if (show !== null) reveal(S.nodes[show].id); else if (dAt === 0) { scroller.scrollTop = 0; scroller.scrollLeft = 0; }
+  demoMotion(dAt === cameFrom + 1 ? DF[cameFrom] : null, f);       // only when going forward one move
   demoButtons();
+}
+/* a little motion for the build: a new shape flies in from the palette, as if
+   dragged, and a moved shape slides to its new place. The chart itself is
+   already in its final state; only the picture moves.                       */
+var dGhost = null;
+function demoMotion(prev, f) {
+  if (dGhost) { dGhost.remove(); dGhost = null; }
+  if (!prev || f.focus === null || (window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches)) return;
+  var g = svg.querySelector('g.node[data-node="' + S.nodes[f.focus].id + '"]');
+  if (!g || !g.animate) return;
+  var n = f.chart.nodes[f.focus], was = prev.chart.nodes[f.focus];
+  var opts = { duration: Math.max(280, Math.round(700 * Number($('dSpeed').value))), easing: 'cubic-bezier(.3,.1,.2,1)' };
+  if (was) {
+    if (was.x !== n.x || was.y !== n.y) g.animate([{ transform: 'translate(' + was.x * CELL + 'px,' + was.y * CELL + 'px)' }, { transform: 'translate(' + n.x * CELL + 'px,' + n.y * CELL + 'px)' }], opts);
+    return;                   // otherwise the move was typing: nothing to slide
+  }
+  var pal = document.querySelector('.pal[data-kind="' + n.kind + '"]');
+  if (!pal) return;
+  var from = pal.getBoundingClientRect(), to = g.querySelector('.shape').getBoundingClientRect(), pad = 8;
+  var box = document.createElementNS(NS, 'svg'), copy = g.cloneNode(true);
+  box.setAttribute('class', 'dGhost'); box.setAttribute('width', to.width + 2 * pad); box.setAttribute('height', to.height + 2 * pad);
+  box.style.left = (to.left - pad) + 'px'; box.style.top = (to.top - pad) + 'px';
+  copy.setAttribute('transform', 'translate(' + (to.width / 2 + pad) + ',' + (to.height / 2 + pad) + ')');
+  box.appendChild(copy); document.body.appendChild(box); dGhost = box;
+  g.style.opacity = '0';                                      // the real shape appears when the copy lands on it
+  var dx = from.left + from.width / 2 - (to.left + to.width / 2), dy = from.top + from.height / 2 - (to.top + to.height / 2);
+  var a = box.animate([{ transform: 'translate(' + dx + 'px,' + dy + 'px) scale(.6)', opacity: .85 }, { transform: 'translate(0,0) scale(1)', opacity: 1 }], opts);
+  a.onfinish = a.oncancel = function () { box.remove(); if (dGhost === box) dGhost = null; g.style.opacity = ''; };
 }
 function demoFirst(ph) { for (var i = 0; i < DF.length; i++) if (DF[i].phase === ph) return i; return 0; }
 function demoButtons() { $('dPlay').textContent = dPlaying ? '\u23f8 Pause' : dAt === DF.length - 1 ? '\u21ba Play again' : '\u25b6 Play'; }
@@ -1358,6 +1390,7 @@ function leaveDemo(fromHere) {
     try { localStorage.setItem(key, chart); } catch (e) {}
   }
   demoPlay(false); resetRun(); testRes = null;
+  if (dGhost) { dGhost.remove(); dGhost = null; }
   demo = false; readOnly = false; DF = null;
   document.body.classList.remove('demo', 'ph-build', 'ph-run', 'ph-test');
   Array.prototype.forEach.call(document.querySelectorAll('.demoHit'), function (e) { e.classList.remove('demoHit'); });
