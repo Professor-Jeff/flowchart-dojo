@@ -146,6 +146,13 @@
   #dSay { font-size: 1.08rem; line-height: 1.4; margin: .3rem 0 .6rem; min-height: 3em; }
   #demoBox .bar { margin-bottom: 0; }
   #dSlide { flex: 1 1 8rem; min-width: 6rem; }
+  .split { position: relative; display: inline-flex; }
+  .split > button:first-child { border-radius: 6px 0 0 6px; }
+  #dTryMore { border-radius: 0 6px 6px 0; border-left: 0; padding: .35rem .5rem; }
+  #dTry.primary + #dTryMore { background: var(--accent); border-color: var(--accent); color: #fff; }
+  #dTryMenu { position: absolute; right: 0; top: calc(100% + 4px); z-index: 8; display: flex; flex-direction: column; width: 17rem; max-width: 80vw; background: #fff; border: 1px solid var(--line); border-radius: 8px; box-shadow: 0 6px 20px rgba(0,0,0,.16); padding: .25rem; }
+  #dTryMenu button { border: 0; text-align: left; display: block; padding: .4rem .55rem; }
+  #dTryMenu small { display: block; color: var(--muted); font-size: .8rem; }
   #dPhases { display: flex; gap: .35rem; align-items: center; margin: .35rem 0 .1rem; color: var(--muted); }
   #dPhases button { border-radius: 999px; font-size: .85rem; padding: .12rem .75rem; }
   #dPhases button.done { border-color: var(--ok); color: var(--ok); }
@@ -233,7 +240,13 @@
       <button id="dNext" title="Forward one move (right arrow key)" aria-label="Forward one move">▶</button>
       <input type="range" id="dSlide" min="0" value="0" aria-label="Place in the demo">
       <select id="dSpeed" aria-label="Demo speed"><option value="1.6">Slow</option><option value="1" selected>Normal</option><option value="0.4">Fast</option></select>
-      <button id="dTry" title="Open this prompt and build the chart yourself">Try it yourself</button>
+      <span class="split">
+        <button id="dTry" title="Leave the demo and build the chart yourself">Try it yourself</button><button id="dTryMore" aria-haspopup="true" aria-expanded="false" aria-label="More ways to try it" title="More ways to try it">▾</button>
+        <span id="dTryMenu" hidden>
+          <button id="dTryHere"><b>Try it from here</b><small>Keep what the demo has built so far and carry on yourself</small></button>
+          <button id="dTryStart"><b>Try it from the start</b><small>Your own chart for this prompt, or an empty one</small></button>
+        </span>
+      </span>
     </div>
   </div>
   <div class="work">
@@ -1330,6 +1343,32 @@ function demoPlay(on) {
   if (on) { if (dAt >= DF.length - 1) demoShow(0); demoWait(); }
   demoButtons();
 }
+function demoMenu(open) { $('dTryMenu').hidden = !open; $('dTryMore').setAttribute('aria-expanded', open ? 'true' : 'false'); }
+/* Leave the demo without leaving the page: the same prompt opens for editing.
+   fromHere: carry on from the chart as the demo has built it so far; otherwise
+   from the chart this browser has saved for the prompt, or an empty one.     */
+function leaveDemo(fromHere) {
+  var key = keyFor({ b: Q.b }), chart = JSON.stringify(DF[dAt].chart), had = null;
+  demoMenu(false);
+  if (fromHere) {
+    try { had = localStorage.getItem(key); } catch (e) {}
+    var mine = null; try { mine = JSON.parse(had); } catch (e) {}
+    if (mine && mine.nodes && mine.nodes.length <= 2 && !(mine.edges || []).length) had = null;      // an untouched new chart is nothing to lose
+    if (had && had !== chart && !confirm('This browser already has a chart you saved for this prompt. Replace it with the demo\u2019s chart so far?')) return;
+    try { localStorage.setItem(key, chart); } catch (e) {}
+  }
+  demoPlay(false); resetRun(); testRes = null;
+  demo = false; readOnly = false; DF = null;
+  document.body.classList.remove('demo', 'ph-build', 'ph-run', 'ph-test');
+  Array.prototype.forEach.call(document.querySelectorAll('.demoHit'), function (e) { e.classList.remove('demoHit'); });
+  $('demoBox').hidden = true; $('palette').inert = false; $('side').inert = false;
+  document.title = 'Flow Chart Dojo';
+  Q = { b: Q.b };
+  setPrompt();                                   // picks test values and writes the ordinary link for this prompt
+  openWork();
+  if (fromHere && !had) { try { if (localStorage.getItem(key) !== chart) { fromChart(JSON.parse(chart)); commit(); } } catch (e) {} }   // storage is off: still carry the chart over
+  DOJO.savedKeyOk().then(function (ok) { if (ok) setInstructor(true); });
+}
 function openDemo() {
   demo = true; readOnly = true; document.body.classList.add('demo');
   PROMPT = FLOWBANK.get(Q.b, FLOWDEMO.seed); DF = FLOWDEMO.frames(Q.b);
@@ -1345,9 +1384,14 @@ function openDemo() {
   $('dSlide').oninput = function () { demoPlay(false); demoShow(Number($('dSlide').value)); };
   Array.prototype.forEach.call(document.querySelectorAll('#dPhases button'), function (b) { b.onclick = function () { demoPlay(false); demoShow(demoFirst(b.dataset.ph)); }; });
   $('dSpeed').onchange = function () { if (dPlaying) demoWait(); };
-  $('dTry').onclick = function () { location.hash = 'v=1&b=' + Q.b; };      // the hashchange reloads the page
+  $('dTry').onclick = $('dTryStart').onclick = function () { leaveDemo(false); };
+  $('dTryHere').onclick = function () { leaveDemo(true); };
+  $('dTryMore').onclick = function (ev) { ev.stopPropagation(); demoPlay(false); demoMenu($('dTryMenu').hidden); };
+  document.addEventListener('click', function (ev) { if (demo && !ev.target.closest('#dTryMenu')) demoMenu(false); });
   document.addEventListener('keydown', function (ev) {
     var tag = (ev.target.tagName || '').toLowerCase();
+    if (!demo) return;
+    if (ev.key === 'Escape') { demoMenu(false); return; }
     if (tag === 'input' || tag === 'select' || tag === 'button' || ev.metaKey || ev.ctrlKey || ev.altKey) return;
     if (ev.key === 'ArrowLeft') $('dPrev').click(); else if (ev.key === 'ArrowRight') $('dNext').click(); else if (ev.key === ' ') $('dPlay').click(); else return;
     ev.preventDefault();

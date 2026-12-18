@@ -454,9 +454,13 @@ DEMO PLAYBACK (as built)
 - Controls: play/pause, back, forward, slider, speed; left and right arrow
   keys and the space bar. It starts playing by itself after a moment.
   Longer captions stay up longer.
-- Nothing can be changed during a demo and nothing is saved. "Try it
-  yourself" opens the same prompt for editing (with the chart already
-  saved for it in that browser, if there is one).
+- Nothing can be changed during a demo and nothing is saved.
+- "Try it yourself" leaves the demo without reloading the page and opens
+  the same prompt for editing, with the chart already saved for it in
+  that browser, or an empty one. The arrow beside it opens a menu with
+  "Try it from here": the chart as the demo has built it so far becomes
+  the viewer's own chart to carry on with. If the browser already holds
+  a chart of theirs for the prompt, it asks before replacing it.
 - Only "Even or odd" has a demo, because a demo shows a full correct
   answer. demo=1 with any other prompt just opens that prompt.
 
