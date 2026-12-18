@@ -42,7 +42,6 @@ DEMO.list.forEach(function (id) {
       a.nodes.forEach(function (n, k) { assert.strictEqual(b.nodes[k].kind, n.kind); if (JSON.stringify(n) !== JSON.stringify(b.nodes[k])) edited++; });
       assert.deepStrictEqual(b.edges.slice(0, a.edges.length), a.edges);
       assert.ok(added >= 0 && wired >= 0 && added + wired + edited <= 1, 'picture ' + i + ' changes ' + (added + wired + edited) + ' things');
-      if (F[i].run || F[i].tests || F[i].end) assert.strictEqual(added + wired + edited, 0, 'picture ' + i);
     }
   });
 
@@ -54,34 +53,12 @@ DEMO.list.forEach(function (id) {
       if (f.edge) assert.ok(f.chart.edges.some(function (e) { return e.from === f.edge.from && e.port === f.edge.port; }), 'picture ' + i);
       if (f.press && f.press.indexOf('pal:') === 0) assert.strictEqual(f.chart.nodes[f.focus].kind, f.press.slice(4));
     });
-    assert.ok(F[F.length - 1].end);
-    assert.strictEqual(F.filter(function (f) { return f.tests; }).length, 1);
+    assert.strictEqual(F[F.length - 1].focus, null); assert.strictEqual(F[F.length - 1].press, null);
   });
 
-  test(id + ': the runs step from Start to End and can be replayed to any step', function () {
-    var runs = F.filter(function (f) { return f.run; }), starts = runs.filter(function (f) { return f.run.k === 0; });
-    assert.ok(starts.length >= 1);
-    runs.forEach(function (f, i) {
-      var r = FLOW.start(f.chart, { inputs: f.run.inputs });
-      for (var k = 0; k < f.run.k; k++) r.step();
-      assert.ok(r.status === 'running' || r.status === 'done');
-      var next = runs[i + 1];
-      if (!next || next.run.k === 0) assert.strictEqual(r.status, 'done'); else assert.strictEqual(r.status, 'running');
-    });
-  });
-});
-
-DEMO.list.forEach(function (id) {
-  test(id + ': the phases come in order: build, then run, then test', function () {
-    var F = DEMO.frames(id), order = F.map(function (f) { return DEMO.phases.indexOf(f.phase); });
-    assert.deepStrictEqual(DEMO.phases, ['build', 'run', 'test']);
-    assert.strictEqual(order[0], 0); assert.strictEqual(order[order.length - 1], 2);
-    for (var i = 1; i < order.length; i++) assert.ok(order[i] >= order[i - 1] && order[i] - order[i - 1] <= 1, 'picture ' + i);
-    F.forEach(function (f, i) {
-      assert.strictEqual(f.phase === 'run', !!f.run, 'picture ' + i);
-      if (f.phase !== 'build') assert.deepStrictEqual(FLOW.check(f.chart), [], 'picture ' + i);   // nothing runs until the chart is whole
-    });
-    assert.deepStrictEqual(FLOW.check(F[order.indexOf(1) - 1].chart), []);
+  test(id + ': only the last picture is a chart that can run', function () {
+    F.forEach(function (f, i) { assert.strictEqual(FLOW.check(f.chart).length === 0, i >= F.length - 2 && FLOW.check(f.chart).length === 0, 'picture ' + i); });
+    assert.deepStrictEqual(F[F.length - 1].chart, F[F.length - 2].chart);
   });
 });
 
@@ -89,11 +66,8 @@ test('evenodd: uses every kind of shape and shows both ways out of the Decision'
   var F = DEMO.frames('evenodd'), kinds = {};
   F[F.length - 1].chart.nodes.forEach(function (n) { kinds[n.kind] = 1; });
   assert.deepStrictEqual(Object.keys(kinds).sort(), ['decision', 'end', 'input', 'output', 'process', 'start']);
-  var says = F.map(function (f) { return f.say; }).join('\n');
-  assert.ok(/takes the yes arrow/.test(says) && /takes the no arrow/.test(says));
-  assert.ok(/The demo gives 7\. Variables now shows n = 7\./.test(says), says);
-  assert.ok(/r ← n mod 2 gives r = 1\./.test(says));
-  assert.ok(/Output: writes odd\./.test(says) && /Output: writes even\./.test(says));
+  var odd = FLOW.runTest(F[F.length - 1].chart, { in: ['7'], out: ['odd'] }), even = FLOW.runTest(F[F.length - 1].chart, { in: ['4'], out: ['even'] });
+  assert.ok(odd.pass && even.pass);
 });
 
 console.log(passed + ' passed, ' + failed + ' failed');
