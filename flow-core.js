@@ -286,6 +286,7 @@ function compile(chart, opts) {
     if (e.port < 0 || e.port >= f.out.length) return prob(e.from, 'bad-edge', f.kind === 'end' ? 'End cannot have an arrow going out.' : 'This shape has too many arrows going out.');
     if (f.out[e.port] !== null) return prob(e.from, 'bad-edge', 'This shape has two arrows leaving the same place.');
     if (t.kind === 'start') return prob(e.to, 'bad-edge', 'Start cannot have an arrow coming in.');
+    if (e.from === e.to) return prob(e.from, 'self-loop', 'This shape\u2019s arrow points back at itself. Point it at the shape that comes next.');
     f.out[e.port] = e.to;
   });
   var starts = [], ends = 0;

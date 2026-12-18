@@ -386,5 +386,14 @@ test('Mermaid text: awkward characters, empty shapes, loose arrows', function ()
   assert.strictEqual(FLOW.toMermaid({ nodes: [], edges: [] }), 'flowchart TD\n');
 });
 
+test('check: an arrow from a shape back to itself is a problem, and the chart will not run', function () {
+  var c = { nodes: [{ kind: 'start', text: '' }, { kind: 'process', text: 'i \u2190 1' }, { kind: 'end', text: '' }], edges: [{ from: 0, port: 0, to: 1 }, { from: 1, port: 0, to: 1 }] };
+  var codes = FLOW.check(c).map(function (p) { return p.code; });
+  assert.ok(codes.indexOf('self-loop') >= 0, codes.join(','));
+  assert.strictEqual(FLOW.start(c).status, 'blocked');
+  c.edges[1].to = 2;
+  assert.deepStrictEqual(FLOW.check(c), []);
+});
+
 console.log(passed + ' passed, ' + failed + ' failed');
 process.exit(failed ? 1 : 0);

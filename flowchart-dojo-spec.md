@@ -138,6 +138,8 @@ Shown live, on the canvas and in a short list:
 - No Start, or more than one.
 - No End.
 - A node with a missing arrow out (a Decision needs both yes and no).
+- An arrow from a shape back to itself. The editor will not draw one;
+  the check catches one that arrives in a link.
 - A node that cannot be reached from Start.
 - A node whose text does not parse, or is empty.
 

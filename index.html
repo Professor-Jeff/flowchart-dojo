@@ -317,7 +317,7 @@
 <footer>Your chart is saved in this browser only. Nothing is sent anywhere.<span id="clearWrap"> · <a href="#" id="clearLink">Clear my saved work</a></span> · <a href="#" id="keyLink">instructor</a> <span id="keyBox" hidden><input type="password" id="keyInput" placeholder="instructor key" aria-label="Instructor key"> <button id="keyGo">Unlock</button> <span id="keyMsg"></span></span></footer>
 
 <script src="dojo-core.js?v=1"></script>
-<script src="flow-core.js?v=2"></script>
+<script src="flow-core.js?v=3"></script>
 <script src="flow-pack.js?v=1"></script>
 <script src="flow-bank.js?v=1"></script>
 <script src="flow-demo.js?v=4"></script>
@@ -810,7 +810,7 @@ svg.addEventListener('pointermove', function (ev) {
   } else {
     drag.x = p.x; drag.y = p.y;
     var over = nodeUnder(ev), o = over === null ? null : byId(over);
-    drag.over = o && o.kind !== 'start' ? over : null;
+    drag.over = o && o.kind !== 'start' && over !== drag.from ? over : null;      // not Start, and not the shape the arrow leaves
     render();
   }
 });
