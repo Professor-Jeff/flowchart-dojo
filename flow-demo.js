@@ -66,7 +66,8 @@ function stepSay(node, before, run, given) {
   }
 }
 
-/* frames(id) -> [{ chart, say, focus, edge, press, run, tests, end }]
+/* frames(id) -> [{ chart, say, focus, edge, press, run, tests, end, phase }]
+   phase: 'build', then 'run', then 'test', in that order
    focus: index of the shape to point at;  edge: { from, port } of the arrow just drawn
    press: the control the move uses ('pal:input', 'step', 'tests');  run: { inputs, k } = k steps into a run with those inputs */
 function frames(id) {
@@ -74,7 +75,7 @@ function frames(id) {
   var d = DEMOS[id], chart = { nodes: d.first.map(function (n) { return { kind: n.kind, text: n.text, x: n.x, y: n.y }; }), edges: [] }, out = [];
   function push(f) {
     out.push({ chart: copy(chart), say: f.say, focus: f.focus === undefined ? null : f.focus, edge: f.edge || null, press: f.press || null,
-      run: f.run || null, tests: !!f.tests, end: !!f.end });
+      run: f.run || null, tests: !!f.tests, end: !!f.end, phase: f.run ? 'run' : f.tests || f.end ? 'test' : 'build' });
   }
   d.moves.forEach(function (m) {
     if (m.move !== undefined) { chart.nodes[m.move].x = m.x; chart.nodes[m.move].y = m.y; push({ say: m.say, focus: m.move }); }
@@ -97,6 +98,7 @@ function frames(id) {
   return out;
 }
 
-var FLOWDEMO = { list: Object.keys(DEMOS), has: has, frames: frames, seed: SEED };
+var PHASES = ['build', 'run', 'test'];
+var FLOWDEMO = { phases: PHASES, list: Object.keys(DEMOS), has: has, frames: frames, seed: SEED };
 if (typeof module !== 'undefined' && module.exports) module.exports = FLOWDEMO; else root.FLOWDEMO = FLOWDEMO;
 })(typeof window !== 'undefined' ? window : this);

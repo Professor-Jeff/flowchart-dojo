@@ -441,6 +441,12 @@ DEMO PLAYBACK (as built)
   shape, type in it, draw an arrow), then stepped through twice (with 7
   and with 4, to show both ways out of the Decision), then the tests are
   run. The palette shape or button each move uses is outlined.
+- Three phases, shown as steps above the caption: Build, Run, Test. The
+  parts of the page a phase does not use are greyed (Run, Variables,
+  Output and Tests during Build; the palette during Run and Test). A
+  phase's step is greyed and cannot be clicked until the phase before it
+  has been seen to its end; after that, clicking it jumps to its start.
+  The slider is not held back.
 - The demo chart has a Process (r <- n mod 2) so that every kind of shape
   appears.
 - Controls: play/pause, back, forward, slider, speed; left and right arrow

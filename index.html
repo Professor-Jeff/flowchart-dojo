@@ -146,6 +146,12 @@
   #dSay { font-size: 1.08rem; line-height: 1.4; margin: .3rem 0 .6rem; min-height: 3em; }
   #demoBox .bar { margin-bottom: 0; }
   #dSlide { flex: 1 1 8rem; min-width: 6rem; }
+  #dPhases { display: flex; gap: .35rem; align-items: center; margin: .35rem 0 .1rem; color: var(--muted); }
+  #dPhases button { border-radius: 999px; font-size: .85rem; padding: .12rem .75rem; }
+  #dPhases button.done { border-color: var(--ok); color: var(--ok); }
+  #dPhases button.now { background: var(--sel); border-color: var(--sel); font-weight: 600; }
+  /* the parts of the page that belong to a later (or finished) phase are greyed */
+  body.ph-build #runSec, body.ph-build #testsBox, body.ph-run #palette, body.ph-run #testsBox, body.ph-test #palette, body.ph-test #runSec { opacity: .32; filter: grayscale(1); transition: opacity .3s; }
   #dSpeed { font: inherit; font-size: .9rem; }
   body.demo #undoBtn, body.demo #redoBtn, body.demo #editBtn, body.demo #delBtn, body.demo #resetBtn, body.demo #submitBtn, body.demo #mermaidBtn, body.demo #canvasCard .sep,
   body.demo details.help, body.demo #status, body.demo #howTo, body.demo #pickBar, body.demo #clearWrap { display: none !important; }
@@ -219,6 +225,7 @@
   <div class="card" id="summary" hidden></div>
   <div class="card" id="demoBox" hidden>
     <div class="dTop"><b id="dTitle"></b><span class="meta" id="dCount"></span></div>
+    <div id="dPhases" aria-label="Parts of the demo"><button data-ph="build">Build</button><span>›</span><button data-ph="run">Run</button><span>›</span><button data-ph="test">Test</button></div>
     <p id="dSay" aria-live="polite"></p>
     <div class="bar">
       <button id="dPrev" title="Back one move (left arrow key)" aria-label="Back one move">◀</button>
@@ -282,6 +289,7 @@
     </section>
 
     <aside class="card" id="side">
+      <div id="runSec">
       <h2>Run</h2>
       <div class="bar">
         <button id="stepBtn" title="Carry out one shape">Step</button>
@@ -300,6 +308,7 @@
       <div id="varsNone" class="none">None yet.</div>
       <h2>Output</h2>
       <pre id="out" class="mono"></pre>
+      </div>
       <div id="testsBox" hidden>
         <h2>Tests</h2>
         <div class="bar"><button id="testBtn" class="primary">Run tests</button><span id="testSum"></span></div>
@@ -317,7 +326,7 @@
 <script src="flow-core.js?v=2"></script>
 <script src="flow-pack.js?v=1"></script>
 <script src="flow-bank.js?v=1"></script>
-<script src="flow-demo.js?v=2"></script>
+<script src="flow-demo.js?v=3"></script>
 <script>
 (function () {
 'use strict';
@@ -1271,7 +1280,7 @@ $('mermaidBtn').onclick = function () {
    #demo=1&b=<prompt> plays FLOWDEMO's pictures for that prompt: the chart is
    built one move at a time, stepped through, then tested. Each picture is set
    up from scratch, so the slider can jump anywhere. Nothing is saved.        */
-var demo = false, DF = null, dAt = 0, dTimer = null, dPlaying = false;
+var demo = false, DF = null, dAt = 0, dMax = 0, dTimer = null, dPlaying = false;
 function demoShow(i) {
   dAt = clamp(i, 0, DF.length - 1);
   var f = DF[dAt], c;
@@ -1289,6 +1298,15 @@ function demoShow(i) {
   $('dSlide').value = dAt;
   $('dPrev').disabled = dAt === 0; $('dNext').disabled = dAt === DF.length - 1;
   $('dTry').className = f.end ? 'primary' : '';
+  dMax = Math.max(dMax, dAt);
+  FLOWDEMO.phases.forEach(function (ph, n) {
+    var b = document.querySelector('#dPhases [data-ph="' + ph + '"]'), first = demoFirst(ph), now = f.phase === ph, done = FLOWDEMO.phases.indexOf(f.phase) > n;
+    document.body.classList.toggle('ph-' + ph, now);
+    b.className = now ? 'now' : done ? 'done' : '';
+    b.textContent = (done ? '\u2713 ' : (n + 1) + ' ') + ph.charAt(0).toUpperCase() + ph.slice(1);
+    b.disabled = first - 1 > dMax;            // a phase opens once the one before it has been seen to its end
+    b.title = b.disabled ? 'Opens when the ' + FLOWDEMO.phases[n - 1] + ' phase is finished' : 'Go to the start of this phase';
+  });
   Array.prototype.forEach.call(document.querySelectorAll('.demoHit'), function (e) { e.classList.remove('demoHit'); });
   var hit = !f.press ? null : f.press === 'step' ? $('stepBtn') : f.press === 'tests' ? $('testBtn') : document.querySelector('.pal[data-kind="' + f.press.slice(4) + '"]');
   if (hit) hit.classList.add('demoHit');
@@ -1296,6 +1314,7 @@ function demoShow(i) {
   if (show !== null) reveal(S.nodes[show].id); else if (dAt === 0) { scroller.scrollTop = 0; scroller.scrollLeft = 0; }
   demoButtons();
 }
+function demoFirst(ph) { for (var i = 0; i < DF.length; i++) if (DF[i].phase === ph) return i; return 0; }
 function demoButtons() { $('dPlay').textContent = dPlaying ? '\u23f8 Pause' : dAt === DF.length - 1 ? '\u21ba Play again' : '\u25b6 Play'; }
 function demoWait() {
   clearTimeout(dTimer);
@@ -1324,6 +1343,7 @@ function openDemo() {
   $('dNext').onclick = function () { demoPlay(false); demoShow(dAt + 1); };
   $('dPlay').onclick = function () { demoPlay(!dPlaying); };
   $('dSlide').oninput = function () { demoPlay(false); demoShow(Number($('dSlide').value)); };
+  Array.prototype.forEach.call(document.querySelectorAll('#dPhases button'), function (b) { b.onclick = function () { demoPlay(false); demoShow(demoFirst(b.dataset.ph)); }; });
   $('dSpeed').onchange = function () { if (dPlaying) demoWait(); };
   $('dTry').onclick = function () { location.hash = 'v=1&b=' + Q.b; };      // the hashchange reloads the page
   document.addEventListener('keydown', function (ev) {

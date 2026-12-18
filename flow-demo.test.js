@@ -71,6 +71,20 @@ DEMO.list.forEach(function (id) {
   });
 });
 
+DEMO.list.forEach(function (id) {
+  test(id + ': the phases come in order: build, then run, then test', function () {
+    var F = DEMO.frames(id), order = F.map(function (f) { return DEMO.phases.indexOf(f.phase); });
+    assert.deepStrictEqual(DEMO.phases, ['build', 'run', 'test']);
+    assert.strictEqual(order[0], 0); assert.strictEqual(order[order.length - 1], 2);
+    for (var i = 1; i < order.length; i++) assert.ok(order[i] >= order[i - 1] && order[i] - order[i - 1] <= 1, 'picture ' + i);
+    F.forEach(function (f, i) {
+      assert.strictEqual(f.phase === 'run', !!f.run, 'picture ' + i);
+      if (f.phase !== 'build') assert.deepStrictEqual(FLOW.check(f.chart), [], 'picture ' + i);   // nothing runs until the chart is whole
+    });
+    assert.deepStrictEqual(FLOW.check(F[order.indexOf(1) - 1].chart), []);
+  });
+});
+
 test('evenodd: uses every kind of shape and shows both ways out of the Decision', function () {
   var F = DEMO.frames('evenodd'), kinds = {};
   F[F.length - 1].chart.nodes.forEach(function (n) { kinds[n.kind] = 1; });
