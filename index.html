@@ -1,0 +1,1262 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Flow Chart Dojo</title>
+<style>
+  :root { --ink: #1f2328; --muted: #656d76; --line: #d0d7de; --bg: #f6f8fa; --card: #fff; --accent: #2563eb; --sel: #f59e0b; --ok: #1b7f2a; --bad: #b42318; }
+  * { box-sizing: border-box; }
+  [hidden] { display: none !important; }
+  body { margin: 0; font-family: system-ui, -apple-system, "Segoe UI", sans-serif; color: var(--ink); background: var(--bg); }
+  header { padding: .8rem 1rem .4rem; max-width: 1300px; margin: 0 auto; }
+  h1 { font-size: 1.35rem; margin: 0 0 .25rem; }
+  .prompt { margin: 0; max-width: 64rem; line-height: 1.4; }
+  .meta { color: var(--muted); font-size: .9rem; }
+  .wrap { max-width: 1300px; margin: 0 auto; padding: .5rem 1rem 1.5rem; }
+  .work { display: grid; grid-template-columns: 9.5rem minmax(0, 1fr) 17.5rem; gap: 1rem; align-items: start; }
+  @media (max-width: 1080px) { .work { grid-template-columns: 9.5rem minmax(0, 1fr); } #side { grid-column: 1 / -1; } }
+  @media (max-width: 760px) { .work { grid-template-columns: minmax(0, 1fr); } }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: .75rem; }
+  .card h2 { font-size: 1rem; margin: 0 0 .5rem; }
+  .bar { display: flex; flex-wrap: wrap; gap: .4rem .6rem; align-items: center; margin-bottom: .5rem; }
+  .bar .grow { flex: 1; }
+  .bar .sep { width: 1px; align-self: stretch; background: var(--line); }
+  button { font: inherit; font-size: .92rem; padding: .35rem .7rem; border: 1px solid #b6bec8; border-radius: 6px; background: #fff; cursor: pointer; color: var(--ink); }
+  button:hover:not(:disabled) { background: #eef2f6; }
+  button:disabled { opacity: .45; cursor: default; }
+  button:focus-visible, #canvas:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+  /* palette */
+  #palette .shapes { display: flex; flex-direction: column; gap: .45rem; }
+  .pal { display: flex; flex-direction: column; align-items: center; gap: .15rem; padding: .4rem .3rem; touch-action: none; user-select: none; -webkit-user-select: none; cursor: grab; }
+  .pal svg { width: 84px; height: 34px; display: block; pointer-events: none; }
+  .pal span { font-size: .82rem; pointer-events: none; }
+  @media (max-width: 760px) { #palette .shapes { flex-direction: row; flex-wrap: wrap; } #palette .pal { flex: 1 1 4.6rem; padding: .25rem .1rem; } .pal svg { width: 60px; height: 24px; } #palette h2 { display: none; } }
+  #ghost { position: fixed; z-index: 20; pointer-events: none; padding: .3rem .6rem; border-radius: 6px; background: #1f2328; color: #fff; font-size: .85rem; transform: translate(-50%, -50%); opacity: .9; }
+  /* canvas */
+  #scroller { position: relative; overflow: auto; height: min(70vh, 760px); min-height: 380px; border: 1px solid var(--line); border-radius: 8px; background: #fff; }
+  #canvas { display: block; user-select: none; -webkit-user-select: none; }
+  #canvas text { font: 13px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; fill: var(--ink); pointer-events: none; }
+  #canvas text.cap { font: 600 9px system-ui, sans-serif; letter-spacing: .06em; fill: #57606a; }
+  #canvas text.ph { fill: #8b949e; font-style: italic; }
+  #canvas text.elabel { font: 600 11px system-ui, sans-serif; fill: #3d444d; paint-order: stroke; stroke: #fff; stroke-width: 4px; stroke-linejoin: round; }
+  .node { cursor: grab; touch-action: none; }
+  .node .shape { stroke-width: 1.5; }
+  .node.k-start .shape, .node.k-end .shape { fill: #eceef1; stroke: #57606a; }
+  .node.k-process .shape { fill: #dbeafe; stroke: #2563eb; }
+  .node.k-input .shape { fill: #dcfce7; stroke: #15803d; }
+  .node.k-output .shape { fill: #fef3c7; stroke: #b45309; }
+  .node.k-decision .shape { fill: #fae8ff; stroke: #a21caf; }
+  .node.bad .shape { stroke: var(--bad); stroke-dasharray: 5 3; stroke-width: 2; }
+  .node.sel .shape { stroke: var(--sel); stroke-width: 3; stroke-dasharray: none; }
+  .node.target .shape { stroke: var(--accent); stroke-width: 3.5; }
+  .handle { cursor: crosshair; opacity: 0; touch-action: none; }
+  .handle circle { fill: #fff; stroke: #3d444d; stroke-width: 1.5; }
+  .handle text { font: 700 9px system-ui, sans-serif !important; fill: #3d444d; }
+  .handle.need { opacity: 1; }
+  .handle.need circle { fill: #fde68a; stroke: #b45309; }
+  .node:hover .handle, .node.sel .handle { opacity: 1; }
+  .handle:hover circle { fill: var(--accent); stroke: var(--accent); }
+  .handle:hover text { fill: #fff; }
+  .edge { fill: none; stroke: #3d444d; stroke-width: 1.6; pointer-events: none; }
+  .edge.sel { stroke: var(--sel); stroke-width: 3; }
+  .edgehit { fill: none; stroke: transparent; stroke-width: 14; cursor: pointer; }
+  .rubber { fill: none; stroke: var(--accent); stroke-width: 2; stroke-dasharray: 6 4; pointer-events: none; }
+  #editor { position: absolute; z-index: 5; font: 13px/17px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; padding: 6px 8px; border: 2px solid var(--accent); border-radius: 6px; resize: none; background: #fff; color: var(--ink); text-align: center; box-shadow: 0 4px 14px rgba(0,0,0,.18); }
+  #status { min-height: 1.5rem; margin-top: .5rem; font-size: .92rem; }
+  #status.bad { color: var(--bad); }
+  details.help { margin-top: .5rem; font-size: .92rem; }
+  details.help summary { cursor: pointer; color: var(--accent); }
+  details.help table { border-collapse: collapse; margin-top: .4rem; }
+  details.help td { padding: .15rem .8rem .15rem 0; vertical-align: top; }
+  details.help code { font: 13px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; background: var(--bg); padding: 0 .25rem; border-radius: 4px; }
+  /* running */
+  .node.now .shape { stroke: var(--ok); stroke-width: 4; stroke-dasharray: none; filter: drop-shadow(0 0 5px rgba(27,127,42,.65)); }
+  .node.err .shape { stroke: var(--bad); stroke-width: 4; stroke-dasharray: none; filter: drop-shadow(0 0 5px rgba(180,35,24,.6)); }
+  .edge.took { stroke: var(--ok); stroke-width: 3; }
+  #side h2 { margin-top: .9rem; } #side h2:first-child { margin-top: 0; }
+  #runMsg { font-size: .92rem; min-height: 2.6rem; margin: .1rem 0 .5rem; line-height: 1.35; }
+  #runMsg.bad { color: var(--bad); } #runMsg.ok { color: var(--ok); }
+  #askRow { display: flex; gap: .4rem; align-items: center; flex-wrap: wrap; background: #fef9c3; border: 1px solid #eab308; border-radius: 8px; padding: .45rem .5rem; margin-bottom: .5rem; font-size: .92rem; }
+  #askRow input { flex: 1 1 5rem; min-width: 0; font: 13px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; padding: .3rem .4rem; border: 1px solid #b6bec8; border-radius: 6px; }
+  select { font: inherit; font-size: .88rem; padding: .25rem .3rem; border: 1px solid #b6bec8; border-radius: 6px; background: #fff; }
+  .mono { font: 13px/1.45 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
+  #vars { width: 100%; border-collapse: collapse; }
+  #vars td { padding: .15rem .4rem; border-bottom: 1px solid var(--line); word-break: break-word; }
+  #vars td:first-child { color: #3d444d; width: 45%; }
+  #vars tr.chg td { background: #dcfce7; font-weight: 600; }
+  #out { margin: 0; padding: .4rem .5rem; background: var(--bg); border: 1px solid var(--line); border-radius: 6px; min-height: 2.4rem; max-height: 11rem; overflow: auto; white-space: pre-wrap; word-break: break-word; }
+  .none { color: var(--muted); font-size: .9rem; font-style: italic; }
+  #checks { list-style: none; margin: 0; padding: 0; font-size: .9rem; }
+  #checks li { margin: 0 0 .25rem; }
+  #checks button { width: 100%; text-align: left; border-color: #f1c0bb; background: #fff8f7; padding: .3rem .5rem; line-height: 1.3; }
+  #checks button b { display: block; font-weight: 600; }
+  #checks .plain { padding: .3rem .5rem; border: 1px solid #f1c0bb; background: #fff8f7; border-radius: 6px; }
+  #checksOk { color: var(--ok); font-size: .92rem; }
+  /* prompt */
+  #pickBar { margin: .1rem 0 .5rem; }
+  #promptBox { background: var(--card); border: 1px solid var(--line); border-left: 5px solid var(--accent); border-radius: 8px; padding: .55rem .8rem; margin-bottom: .4rem; }
+  #promptBox h2 { font-size: 1.05rem; margin: 0 0 .2rem; }
+  .linkBad { color: var(--bad); font-weight: 600; }
+  /* tests */
+  button.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+  button.primary:hover:not(:disabled) { background: #1d4ed8; }
+  #testSum { font-size: .92rem; font-weight: 600; }
+  #testSum.ok { color: var(--ok); } #testSum.bad { color: var(--bad); }
+  #tests { list-style: none; margin: 0; padding: 0; font-size: .88rem; }
+  #tests li { border: 1px solid var(--line); border-radius: 8px; padding: .4rem .5rem; margin-bottom: .4rem; }
+  #tests li.pass { border-color: #9bd3a4; background: #f3fbf4; }
+  #tests li.fail { border-color: #f1c0bb; background: #fff8f7; }
+  #tests .head { display: flex; align-items: center; gap: .4rem; font-weight: 600; margin-bottom: .2rem; }
+  #tests .head .grow { flex: 1; }
+  #tests .head button { font-size: .8rem; padding: .15rem .45rem; font-weight: 400; }
+  #tests li.pass .mark { color: var(--ok); } #tests li.fail .mark { color: var(--bad); }
+  #tests dl { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: .15rem .5rem; margin: 0; }
+  #tests dt { color: var(--muted); }
+  #tests dd { margin: 0; white-space: pre-wrap; word-break: break-word; }
+  #tests .why { color: var(--bad); margin-top: .25rem; }
+  #tests mark { background: #fde68a; }
+  /* submitting */
+  #submitBox { border-top: 1px solid var(--line); margin-top: .7rem; padding-top: .6rem; }
+  #submitBox h3 { font-size: 1rem; margin: 0 0 .4rem; }
+  #submitBox label { display: block; font-size: .9rem; margin-bottom: .2rem; }
+  #nameInput { font: inherit; font-size: .95rem; padding: .35rem .45rem; border: 1px solid #b6bec8; border-radius: 6px; width: min(100%, 24rem); }
+  #nameInput.need { border-color: var(--bad); outline: 2px solid #f5c2bd; }
+  #submitWarn { color: #8a5a00; font-size: .92rem; white-space: pre-line; }
+  #submitWarn.bad { color: var(--bad); font-weight: 600; }
+  #submitLink { width: 100%; font: 12px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; padding: .4rem; border: 1px solid #b6bec8; border-radius: 6px; word-break: break-all; }
+  .row { display: flex; gap: .5rem; flex-wrap: wrap; margin-top: .4rem; }
+  /* a submitted chart, opened to look at */
+  #summary { margin-bottom: 1rem; border-left: 5px solid var(--ok); }
+  #summary.bad { border-left-color: var(--bad); }
+  #summary h2 { font-size: 1.1rem; }
+  #summary table { border-collapse: collapse; font-size: .93rem; }
+  #summary th { text-align: left; font-weight: 400; color: var(--muted); padding: .12rem 1rem .12rem 0; vertical-align: top; white-space: nowrap; }
+  #summary td { padding: .12rem 0; }
+  #summary .good { color: var(--ok); font-weight: 600; } #summary .warn { color: var(--bad); font-weight: 600; }
+  .fb.bad { background: #fff1f0; border: 1px solid #f1c0bb; color: var(--bad); border-radius: 8px; padding: .5rem .7rem; margin-bottom: .6rem; }
+  body.ro #palette, body.ro #undoBtn, body.ro #redoBtn, body.ro #editBtn, body.ro #delBtn, body.ro #resetBtn, body.ro #submitBtn, body.ro #canvasCard .sep,
+  body.ro details.help, body.ro #status, body.ro #howTo, body.ro #pickBar, body.ro .handle, body.ro #clearWrap { display: none !important; }
+  body.ro .work { grid-template-columns: minmax(0, 1fr) 17.5rem; }
+  @media (max-width: 1080px) { body.ro .work { grid-template-columns: minmax(0, 1fr); } }
+  body.ro .node { cursor: default; }
+  /* instructor: making an assignment */
+  #author { margin-bottom: 1rem; border-left: 5px solid #7c3aed; }
+  #author > summary { cursor: pointer; font-weight: 600; }
+  #author[open] > summary { margin-bottom: .6rem; }
+  .agrid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr); gap: 1rem; }
+  @media (max-width: 900px) { .agrid { grid-template-columns: minmax(0, 1fr); } }
+  #author label { display: block; font-size: .9rem; font-weight: 600; margin-bottom: .5rem; }
+  #author label.chk { font-weight: 400; display: flex; gap: .4rem; align-items: center; }
+  #author input[type=text], #author textarea { display: block; width: 100%; font: inherit; font-size: .93rem; font-weight: 400; padding: .35rem .45rem; border: 1px solid #b6bec8; border-radius: 6px; margin-top: .15rem; }
+  #author textarea.mono, #aLink { font: 13px/1.4 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
+  #aTests { margin: .3rem 0 0; padding-left: 1.4rem; }
+  #aTests li { margin-bottom: .5rem; }
+  #aTests .pair { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto; gap: .5rem; align-items: start; }
+  #aTests .pair span { font-size: .8rem; color: var(--muted); }
+  #aTests .note { color: var(--bad); font-size: .85rem; }
+  #aMsg { font-size: .92rem; min-height: 1.2rem; margin: .5rem 0 0; }
+  #aMsg.bad { color: var(--bad); font-weight: 600; } #aMsg.ok { color: var(--ok); }
+  #author .load { border-top: 1px solid var(--line); padding-top: .6rem; margin-top: .8rem; }
+  #author .load input { flex: 1 1 16rem; margin: 0; }
+  body.authoring #submitBtn, body.authoring #pickBar { display: none !important; }
+  footer a { color: inherit; }
+  #keyBox input { font: inherit; font-size: .85rem; padding: .2rem .35rem; border: 1px solid #b6bec8; border-radius: 6px; }
+  footer { max-width: 1300px; margin: 0 auto; padding: 0 1rem 1.5rem; color: var(--muted); font-size: .85rem; }
+</style>
+</head>
+<body>
+<header>
+  <h1>Flow Chart Dojo</h1>
+  <div class="bar" id="pickBar">
+    <label for="promptSel">Practice prompt</label>
+    <select id="promptSel"></select>
+    <button id="newValsBtn" title="Keep this prompt and your chart, but draw new test values">New values</button>
+  </div>
+  <div id="promptBox">
+    <h2 id="pTitle"></h2>
+    <p class="prompt" id="pText"></p>
+  </div>
+  <p class="meta" id="howTo"><b>Drag</b> a shape onto the canvas (or click it), <b>double-click</b> a shape to type in it, and <b>drag from a dot</b> on a shape to another shape to draw an arrow. Then <b>Step</b> through it, and <b>Run tests</b>.</p>
+</header>
+
+<div class="wrap">
+  <details class="card" id="author" hidden>
+    <summary>Instructor: make an assignment link</summary>
+    <div class="agrid">
+      <div>
+        <label>Title <input type="text" id="aTitle" maxlength="80" autocomplete="off"></label>
+        <label>Prompt <span class="meta" id="aCount" style="font-weight:400"></span><textarea id="aText" maxlength="800" rows="6"></textarea></label>
+        <label class="chk"><input type="checkbox" id="aNd"> No decisions (hide the Decision shape from students)</label>
+      </div>
+      <div>
+        <label style="margin:0">Test cases <span class="meta" style="font-weight:400">One value per line. Students can see every test.</span></label>
+        <ol id="aTests"></ol>
+        <div class="row"><button id="aAdd">Add a test</button><button id="aFill" title="Run the chart on the canvas with each test's inputs and write what it outputs into Expected output">Fill expected output from my chart</button></div>
+      </div>
+    </div>
+    <p class="meta">The prompt and tests above are live on this page: draw a reference chart on the canvas below and press Run tests to confirm the tests are passable. The reference chart stays in this browser and is not put in the link.</p>
+    <div class="row"><button id="aMake" class="primary">Create assignment link</button><button id="aClear">Clear the form</button></div>
+    <p id="aMsg" aria-live="polite"></p>
+    <div id="aLinkArea" hidden>
+      <textarea id="aLink" rows="3" readonly></textarea>
+      <div class="row"><button id="aCopy" class="primary">Copy link</button><button id="aOpen">Open as a student</button></div>
+      <p class="meta" id="aCopyMsg"></p>
+    </div>
+    <div class="row load"><input type="text" id="aLoad" placeholder="Paste an existing assignment link here to edit it" autocomplete="off"><button id="aLoadBtn">Load</button></div>
+  </details>
+  <div class="card" id="summary" hidden></div>
+  <div class="work">
+    <aside class="card" id="palette">
+      <h2>Shapes</h2>
+      <div class="shapes" id="shapes"></div>
+    </aside>
+
+    <section class="card" id="canvasCard">
+      <div class="bar">
+        <button id="undoBtn" title="Undo (⌘Z / Ctrl+Z)">↶ Undo</button>
+        <button id="redoBtn" title="Redo (⇧⌘Z / Ctrl+Y)">↷ Redo</button>
+        <span class="sep"></span>
+        <button id="editBtn" title="Type in the selected shape (Enter, or double-click it)">Edit text</button>
+        <button id="delBtn" title="Delete the selected shape or arrow (Delete key)">Delete</button>
+        <span class="grow"></span>
+        <span class="meta" id="count"></span>
+        <button id="mermaidBtn" title="Copy this chart as Mermaid text, for pasting into notes, Markdown or slides">Copy as Mermaid</button>
+        <button id="resetBtn">Start over</button>
+        <button id="submitBtn" class="primary">Submit…</button>
+      </div>
+      <div id="scroller">
+        <svg id="canvas" tabindex="0" role="application" aria-label="Flow chart canvas"></svg>
+        <textarea id="editor" hidden maxlength="120" spellcheck="false" autocapitalize="off" autocomplete="off" aria-label="Text of the selected shape"></textarea>
+      </div>
+      <div id="status" aria-live="polite"></div>
+      <div id="submitBox" hidden>
+        <h3>Submit your chart</h3>
+        <label for="nameInput">Your name, as it appears in Canvas</label>
+        <input type="text" id="nameInput" autocomplete="name" maxlength="60">
+        <p class="meta">🔒 Your name stays in this browser. This page never sends it to or stores it on any server; it appears only in the submission link, which you choose to paste into Canvas.</p>
+        <p id="submitWarn"></p>
+        <button id="makeLinkBtn" class="primary">Create my submission link</button>
+        <div id="linkArea" hidden>
+          <p>Copy this link and paste it into your Canvas answer. It holds your chart, so your instructor can open it, step through it and run the tests.</p>
+          <textarea id="submitLink" rows="4" readonly></textarea>
+          <div class="row"><button id="copyBtn" class="primary">Copy link</button><button id="openLinkBtn">Open it to check</button></div>
+          <p class="meta" id="copyMsg"></p>
+        </div>
+      </div>
+      <details class="help">
+        <summary>How to write inside the shapes</summary>
+        <table>
+          <tr><td><b>Input</b></td><td>the names to read: <code>n</code> or <code>a, b</code></td></tr>
+          <tr><td><b>Output</b></td><td>what to write: <code>total</code> or <code>"Sum:", a + b</code></td></tr>
+          <tr><td><b>Process</b></td><td>set a value, one per line: <code>total ← total + n</code> (you can type <code>&lt;-</code> or <code>=</code> for the arrow)</td></tr>
+          <tr><td><b>Decision</b></td><td>a yes/no question: <code>n mod 2 = 0</code>, <code>a &gt;= b and a &gt;= c</code></td></tr>
+          <tr><td><b>Arithmetic</b></td><td><code>+ - * /</code>, and <code>div</code> and <code>mod</code> for whole-number division and remainder. <code>/</code> always gives the exact answer (7 / 2 is 3.5).</td></tr>
+          <tr><td><b>Negatives</b></td><td><code>div</code> rounds down and <code>mod</code> takes the sign of the divisor: -7 div 3 is -3 and -7 mod 3 is 2 (as in Python; C++ gives -2 and -1).</td></tr>
+          <tr><td><b>Keys</b></td><td>Delete removes the selection, Enter edits, arrow keys nudge a shape, ⌘Z / Ctrl+Z undoes.</td></tr>
+        </table>
+      </details>
+    </section>
+
+    <aside class="card" id="side">
+      <h2>Run</h2>
+      <div class="bar">
+        <button id="stepBtn" title="Carry out one shape">Step</button>
+        <button id="playBtn" title="Carry out the chart from where it is">▶ Run</button>
+        <button id="stopBtn" title="Go back to the start and clear the values">Reset</button>
+        <select id="speedSel" aria-label="Speed"><option value="900">Slow</option><option value="420" selected>Normal</option><option value="90">Fast</option></select>
+      </div>
+      <div id="runMsg" aria-live="polite"></div>
+      <form id="askRow" hidden>
+        <label for="askInput" id="askLabel"></label>
+        <input id="askInput" autocomplete="off" autocapitalize="off" spellcheck="false">
+        <button type="submit">Enter</button>
+      </form>
+      <h2>Variables</h2>
+      <table id="vars" class="mono"></table>
+      <div id="varsNone" class="none">None yet.</div>
+      <h2>Output</h2>
+      <pre id="out" class="mono"></pre>
+      <div id="testsBox" hidden>
+        <h2>Tests</h2>
+        <div class="bar"><button id="testBtn" class="primary">Run tests</button><span id="testSum"></span></div>
+        <ol id="tests"></ol>
+      </div>
+      <h2>Checks</h2>
+      <div id="checksOk" hidden>✓ Nothing to fix. The chart is ready to run.</div>
+      <ul id="checks"></ul>
+    </aside>
+  </div>
+</div>
+<footer>Your chart is saved in this browser only. Nothing is sent anywhere.<span id="clearWrap"> · <a href="#" id="clearLink">Clear my saved work</a></span> · <a href="#" id="keyLink">instructor</a> <span id="keyBox" hidden><input type="password" id="keyInput" placeholder="instructor key" aria-label="Instructor key"> <button id="keyGo">Unlock</button> <span id="keyMsg"></span></span></footer>
+
+<script src="dojo-core.js?v=1"></script>
+<script src="flow-core.js?v=2"></script>
+<script src="flow-pack.js?v=1"></script>
+<script src="flow-bank.js?v=1"></script>
+<script>
+(function () {
+'use strict';
+var $ = function (id) { return document.getElementById(id); };
+var NS = 'http://www.w3.org/2000/svg';
+var CELL = 20, LH = 17, FONT = '13px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace';
+var MAXX = 200, MAXY = 400;
+var KINDS = ['start', 'input', 'process', 'decision', 'output', 'end'];
+var NAME = { start: 'Start', end: 'End', input: 'Input', output: 'Output', process: 'Process', decision: 'Decision' };
+var PORTS = FLOW.PORTS, LIMITS = FLOWPACK.LIMITS;
+/* what the link says: b + s (a built-in prompt and its seed), or q (an authored prompt), nd (no Decision shapes) */
+function readHash() {
+  var out = {};
+  location.hash.replace(/^#/, '').split('&').forEach(function (kv) {
+    if (!kv) return; var i = kv.indexOf('='), k = i < 0 ? kv : kv.slice(0, i), v = i < 0 ? '' : kv.slice(i + 1);
+    try { out[k] = decodeURIComponent(v.replace(/\+/g, ' ')); } catch (e) { out[k] = v; }
+  });
+  return out;
+}
+var Q = readHash(), PROMPT = null, linkBad = false;
+var authoring = false;                  // true while the instructor's assignment form is open
+var readOnly = false;                   // true when the link is a submitted chart, opened to look at
+var workKey = 'flow_work|draft';       // where this prompt's chart is kept in the browser
+var noDecision = Q.nd === '1';
+
+var svg = $('canvas'), scroller = $('scroller'), editor = $('editor');
+
+/* ================= the chart being edited =================
+   Shapes carry an id while editing, so arrows survive deletions; x and y are
+   the shape's centre in grid cells. toChart() gives the numbered form that
+   flow-core.js and flow-pack.js use.                                        */
+var S = { nodes: [], edges: [], nextId: 1 };
+var sel = null;        // { type: 'node', id } or { type: 'edge', from, port }
+var drag = null, editing = null, lastTap = { id: null, at: 0 };
+
+function byId(id) { for (var i = 0; i < S.nodes.length; i++) if (S.nodes[i].id === id) return S.nodes[i]; return null; }
+function addNode(kind, x, y, text) {
+  var n = { id: S.nextId++, kind: kind, text: text || '', x: clamp(Math.round(x), 3, MAXX), y: clamp(Math.round(y), 1, MAXY) };
+  S.nodes.push(n); return n;
+}
+function clamp(v, lo, hi) { return Math.max(lo, Math.min(hi, v)); }
+function edgeOf(from, port) { for (var i = 0; i < S.edges.length; i++) if (S.edges[i].from === from && S.edges[i].port === port) return S.edges[i]; return null; }
+function setEdge(from, port, to) {
+  S.edges = S.edges.filter(function (e) { return !(e.from === from && e.port === port); });
+  S.edges.push({ from: from, port: port, to: to });
+}
+function removeNode(id) {
+  S.nodes = S.nodes.filter(function (n) { return n.id !== id; });
+  S.edges = S.edges.filter(function (e) { return e.from !== id && e.to !== id; });
+}
+function toChart() {
+  var at = {}; S.nodes.forEach(function (n, i) { at[n.id] = i; });
+  return { nodes: S.nodes.map(function (n) { return { kind: n.kind, text: n.text, x: n.x, y: n.y }; }),
+    edges: S.edges.map(function (e) { return { from: at[e.from], port: e.port, to: at[e.to] }; }) };
+}
+function fromChart(c) {
+  S = { nodes: [], edges: [], nextId: 1 };
+  (c.nodes || []).slice(0, LIMITS.nodes).forEach(function (n) { if (PORTS.hasOwnProperty(n.kind)) addNode(n.kind, n.x, n.y, String(n.text || '').slice(0, LIMITS.nodeText)); else addNode('process', n.x, n.y, ''); });
+  (c.edges || []).forEach(function (e) {
+    var f = S.nodes[e.from], t = S.nodes[e.to];
+    if (f && t && t.kind !== 'start' && e.port >= 0 && e.port < PORTS[f.kind]) setEdge(f.id, e.port, t.id);
+  });
+}
+function blank() { S = { nodes: [], edges: [], nextId: 1 }; addNode('start', 14, 2); addNode('end', 14, 14); }
+
+/* ================= undo, redo, saved work ================= */
+var undoStack = [], redoStack = [], last = '';
+function snap() { return JSON.stringify(S); }
+function save() { if (readOnly) return; try { localStorage.setItem(workKey, JSON.stringify(toChart())); } catch (e) {} }
+/* call after every finished change */
+function commit() {
+  var now = snap();
+  if (now !== last) { undoStack.push(last); if (undoStack.length > 300) undoStack.shift(); redoStack = []; last = now; save(); }
+  render();
+}
+function restore(str) {
+  S = JSON.parse(str); last = str;
+  if (sel && sel.type === 'node' && !byId(sel.id)) sel = null;
+  if (sel && sel.type === 'edge' && !edgeOf(sel.from, sel.port)) sel = null;
+  save(); render();
+}
+function undo() { if (undoStack.length) { closeEditor(false); redoStack.push(last); restore(undoStack.pop()); } }
+function redo() { if (redoStack.length) { closeEditor(false); undoStack.push(last); restore(redoStack.pop()); } }
+
+/* ================= how big a shape is ================= */
+var meter = document.createElement('canvas').getContext('2d'); meter.font = FONT;
+function wrap(line, max) {
+  var out = [], cur = '';
+  line.split(' ').forEach(function (w) {
+    while (w.length > max) { if (cur) { out.push(cur); cur = ''; } out.push(w.slice(0, max)); w = w.slice(max); }
+    if (!cur) cur = w; else if ((cur + ' ' + w).length <= max) cur += ' ' + w; else { out.push(cur); cur = w; }
+  });
+  out.push(cur); return out;
+}
+var PLACEHOLDER = { input: 'names to read', output: 'what to write', process: 'set a value', decision: 'yes/no question' };
+function geom(n) {
+  var g = { lines: [], empty: false, cap: 0 };
+  if (n.kind === 'start' || n.kind === 'end') { g.lines = [NAME[n.kind]]; g.w = 96; g.h = 36; return g; }
+  if (!n.text.trim()) { g.lines = [PLACEHOLDER[n.kind]]; g.empty = true; }
+  else n.text.split('\n').forEach(function (l) { g.lines = g.lines.concat(wrap(l, n.kind === 'decision' ? 20 : 30)); });
+  var tw = 0; g.lines.forEach(function (l) { tw = Math.max(tw, meter.measureText(l).width); });
+  var th = g.lines.length * LH;
+  if (n.kind === 'process') { g.w = Math.max(100, tw + 28); g.h = Math.max(40, th + 18); }
+  else if (n.kind === 'decision') { g.w = Math.max(120, tw * 1.7 + 30); g.h = Math.max(64, th * 2 + 24); }
+  else { g.cap = 11; g.w = Math.max(116, tw + 56); g.h = Math.max(46, th + 18 + g.cap); }
+  g.w = Math.ceil(g.w / 2) * 2; g.h = Math.ceil(g.h / 2) * 2;
+  return g;
+}
+var SKEW = 14;
+function shapePath(kind, w, h) {
+  var a = w / 2, b = h / 2;
+  if (kind === 'start' || kind === 'end') return 'M' + (-a + b) + ',' + (-b) + 'H' + (a - b) + 'A' + b + ',' + b + ' 0 0 1 ' + (a - b) + ',' + b + 'H' + (-a + b) + 'A' + b + ',' + b + ' 0 0 1 ' + (-a + b) + ',' + (-b) + 'Z';
+  if (kind === 'process') return 'M' + (-a) + ',' + (-b) + 'H' + a + 'V' + b + 'H' + (-a) + 'Z';
+  if (kind === 'decision') return 'M0,' + (-b) + 'L' + a + ',0L0,' + b + 'L' + (-a) + ',0Z';
+  return 'M' + (-a + SKEW) + ',' + (-b) + 'H' + a + 'L' + (a - SKEW) + ',' + b + 'H' + (-a) + 'Z';
+}
+var NORMAL = { t: [0, -1], r: [1, 0], b: [0, 1], l: [-1, 0] };
+function anchor(n, g, side) {
+  var cx = n.x * CELL, cy = n.y * CELL, inset = (n.kind === 'input' || n.kind === 'output') ? SKEW / 2 : 0;
+  return side === 't' ? { x: cx, y: cy - g.h / 2 } : side === 'b' ? { x: cx, y: cy + g.h / 2 } :
+    side === 'l' ? { x: cx - g.w / 2 + inset, y: cy } : { x: cx + g.w / 2 - inset, y: cy };
+}
+/* where the drag-handle of a port sits: bottom, and for a Decision's "no", the right corner */
+function handleAt(n, g, port) { return anchor(n, g, n.kind === 'decision' && port === 1 ? 'r' : 'b'); }
+
+/* ================= where arrows leave and arrive =================
+   An arrow leaves from the side of its shape that faces where it is going,
+   and arrives on the side that faces where it came from. A Decision's yes and
+   no never share a side, and prefer left/right so branches fan out.         */
+function ranked(from, to, sideways, ties) {
+  var dx = (to.x - from.x) * CELL, dy = (to.y - from.y) * CELL;
+  return ties.slice().sort(function (p, q) {
+    function sc(s) { return NORMAL[s][0] * dx * sideways + NORMAL[s][1] * dy * 1.25; }
+    return sc(q) - sc(p) || ties.indexOf(p) - ties.indexOf(q);
+  });
+}
+function routes() {
+  var out = {}, taken = {};
+  S.edges.forEach(function (e) {
+    var f = byId(e.from), t = byId(e.to), key = e.from + ':' + e.port;
+    if (e.from === e.to) { out[key] = { s: 'r', t: 't', loop: true }; return; }
+    var dec = f.kind === 'decision', opts = ranked(f, t, dec ? 1.3 : 0.8, ['b', 'r', 'l', 't']);
+    var s = opts[0];
+    if (dec) { var other = taken[e.from]; if (other === s) s = opts[1]; taken[e.from] = s; }
+    out[key] = { s: s, t: ranked(t, f, 0.8, ['t', 'l', 'r', 'b'])[0] };
+  });
+  return out;
+}
+function edgePath(e, r, G) {
+  var f = byId(e.from), t = byId(e.to), a = anchor(f, G[f.id], r.s), b = anchor(t, G[t.id], r.t);
+  var ns = NORMAL[r.s], nt = NORMAL[r.t];
+  if (r.loop) return { d: 'M' + a.x + ',' + a.y + 'C' + (a.x + 70) + ',' + a.y + ' ' + (b.x + 40) + ',' + (b.y - 70) + ' ' + b.x + ',' + b.y, a: a, ns: ns };
+  // two shapes pointing at each other: slide each arrow to its own side so they do not overlap
+  if (edgeTo(e.to, e.from)) {
+    var vx = b.x - a.x, vy = b.y - a.y, len = Math.sqrt(vx * vx + vy * vy) || 1, px = -vy / len * 9, py = vx / len * 9;
+    if (ns[0] === 0) a.x += px >= 0 ? 9 : -9; else a.y += py >= 0 ? 9 : -9;
+    if (nt[0] === 0) b.x += px >= 0 ? 9 : -9; else b.y += py >= 0 ? 9 : -9;
+  }
+  var dist = Math.sqrt((b.x - a.x) * (b.x - a.x) + (b.y - a.y) * (b.y - a.y)), k = clamp(dist * 0.4, 28, 90);
+  return { d: 'M' + a.x + ',' + a.y + 'C' + (a.x + ns[0] * k) + ',' + (a.y + ns[1] * k) + ' ' + (b.x + nt[0] * k) + ',' + (b.y + nt[1] * k) + ' ' + b.x + ',' + b.y, a: a, ns: ns };
+}
+function edgeTo(from, to) { return S.edges.some(function (e) { return e.from === from && e.to === to; }); }
+
+/* ================= drawing ================= */
+function el(name, attrs, parent, text) {
+  var e = document.createElementNS(NS, name);
+  for (var k in attrs) e.setAttribute(k, attrs[k]);
+  if (text !== undefined) e.textContent = text;
+  if (parent) parent.appendChild(e);
+  return e;
+}
+function render() {
+  if (run && logicSig() !== runSig) resetRun();     // the chart changed under a run: start again
+  if (testRes && logicSig() !== testSig) testRes = null;
+  if (linkSnap && snap() !== linkSnap) { linkSnap = ''; $('linkArea').hidden = true; }   // the chart changed: that link is out of date
+  problems = FLOW.check(toChart(), { noDecision: noDecision });
+  var nowId = run && run.status !== 'error' && run.at !== null ? runIds[run.at] : null, errId = run && run.error ? runIds[run.error.node] : null;
+  var took = run && run.lastEdge ? runIds[run.lastEdge.from] + ':' + run.lastEdge.port : null;
+  var G = {}, maxX = 0, maxY = 0;
+  S.nodes.forEach(function (n) { var g = G[n.id] = geom(n); maxX = Math.max(maxX, n.x * CELL + g.w / 2); maxY = Math.max(maxY, n.y * CELL + g.h / 2); });
+  var W = Math.max(scroller.clientWidth - 2, maxX + 240), H = Math.max(scroller.clientHeight - 2, maxY + 240);
+  svg.setAttribute('width', W); svg.setAttribute('height', H);
+  svg.textContent = '';
+  var defs = el('defs', {}, svg);
+  el('circle', { cx: 1, cy: 1, r: 1, fill: '#d8dee4' }, el('pattern', { id: 'dots', width: CELL, height: CELL, patternUnits: 'userSpaceOnUse', x: -1, y: -1 }, defs));
+  [['arrow', '#3d444d'], ['arrowSel', '#f59e0b'], ['arrowTook', '#1b7f2a']].forEach(function (m) {
+    var id = m[0];
+    el('path', { d: 'M0,0L10,4L0,8Z', fill: m[1] }, el('marker', { id: id, markerWidth: 10, markerHeight: 8, refX: 9, refY: 4, orient: 'auto', markerUnits: 'userSpaceOnUse' }, defs));
+  });
+  el('rect', { width: W, height: H, fill: 'url(#dots)' }, svg);
+
+  var R = routes(), gEdges = el('g', {}, svg), gNodes = el('g', {}, svg), gLabels = el('g', {}, svg);
+  S.edges.forEach(function (e) {
+    var p = edgePath(e, R[e.from + ':' + e.port], G), on = sel && sel.type === 'edge' && sel.from === e.from && sel.port === e.port;
+    var tk = took === e.from + ':' + e.port;
+    el('path', { d: p.d, 'class': 'edge' + (on ? ' sel' : tk ? ' took' : ''), 'marker-end': 'url(#' + (on ? 'arrowSel' : tk ? 'arrowTook' : 'arrow') + ')' }, gEdges);
+    el('path', { d: p.d, 'class': 'edgehit', 'data-edge': e.from + ':' + e.port }, gEdges);
+    if (byId(e.from).kind === 'decision') {
+      var side = p.ns[0] === 0;   // leaving up or down: put the word beside the line; leaving sideways: above it
+      el('text', { x: p.a.x + p.ns[0] * 16 + (side ? 16 : 0), y: p.a.y + p.ns[1] * 14 + (side ? 4 : -7), 'text-anchor': 'middle', 'class': 'elabel' }, gLabels, e.port === 0 ? 'yes' : 'no');
+    }
+  });
+
+  S.nodes.forEach(function (n) {
+    var g = G[n.id], bad = n.kind !== 'start' && n.kind !== 'end' && !g.empty && !FLOW.parseNode(n.kind, n.text).ok;
+    var cls = 'node k-' + n.kind + (sel && sel.type === 'node' && sel.id === n.id ? ' sel' : '') + (bad ? ' bad' : '') + (drag && drag.type === 'wire' && drag.over === n.id ? ' target' : '') + (n.id === errId ? ' err' : n.id === nowId ? ' now' : '');
+    var grp = el('g', { 'class': cls, 'data-node': n.id, transform: 'translate(' + n.x * CELL + ',' + n.y * CELL + ')' }, gNodes);
+    el('path', { d: shapePath(n.kind, g.w, g.h), 'class': 'shape' }, grp);
+    if (g.cap) el('text', { x: 0, y: -g.h / 2 + 13, 'text-anchor': 'middle', 'class': 'cap' }, grp, n.kind === 'input' ? 'INPUT' : 'OUTPUT');
+    var top = -(g.lines.length * LH) / 2 + g.cap / 2 + 12.5;
+    g.lines.forEach(function (l, i) { el('text', { x: 0, y: top + i * LH, 'text-anchor': 'middle', 'class': g.empty ? 'ph' : '' }, grp, l); });
+    for (var port = 0; port < PORTS[n.kind]; port++) {
+      var h = handleAt(n, g, port), dec = n.kind === 'decision';
+      var hg = el('g', { 'class': 'handle' + (edgeOf(n.id, port) ? '' : ' need'), 'data-handle': port, 'data-node': n.id, transform: 'translate(' + (h.x - n.x * CELL) + ',' + (h.y - n.y * CELL) + ')' }, grp);
+      el('title', {}, hg, dec ? (port === 0 ? 'Drag to the shape that comes next when the answer is yes' : 'Drag to the shape that comes next when the answer is no') : 'Drag to the shape that comes next');
+      el('circle', { r: dec ? 8 : 6.5 }, hg);
+      if (dec) el('text', { y: 3.2, 'text-anchor': 'middle' }, hg, port === 0 ? 'Y' : 'N');
+    }
+  });
+
+  if (drag && drag.type === 'wire') {
+    var fn = byId(drag.from), hp = handleAt(fn, G[fn.id], drag.port);
+    el('path', { d: 'M' + hp.x + ',' + hp.y + 'L' + drag.x + ',' + drag.y, 'class': 'rubber' }, svg);
+  }
+  chrome();
+  renderSide();
+}
+
+/* buttons, counter and the line under the canvas */
+function chrome() {
+  $('undoBtn').disabled = !undoStack.length; $('redoBtn').disabled = !redoStack.length;
+  var n = sel && sel.type === 'node' ? byId(sel.id) : null;
+  $('editBtn').disabled = !n || n.kind === 'start' || n.kind === 'end';
+  $('delBtn').disabled = !sel;
+  $('count').textContent = S.nodes.length + ' of ' + LIMITS.nodes + ' shapes';
+  var full = S.nodes.length >= LIMITS.nodes, hasStart = S.nodes.some(function (x) { return x.kind === 'start'; });
+  Array.prototype.forEach.call(document.querySelectorAll('.pal'), function (b) { b.disabled = full || (b.dataset.kind === 'start' && hasStart); b.hidden = b.dataset.kind === 'decision' && noDecision; });
+  var st = $('status'), msg = '', bad = false;
+  if (drag && drag.type === 'wire') msg = 'Let go over the shape this arrow should point to.';
+  else if (n && n.kind !== 'start' && n.kind !== 'end') {
+    var r = n.text.trim() ? FLOW.parseNode(n.kind, n.text) : null;
+    if (r && !r.ok) { msg = NAME[n.kind] + ': ' + r.msg; bad = true; }
+    else if (!r) msg = 'This ' + NAME[n.kind] + ' is empty. Double-click it (or press Enter) to type in it.';
+    else msg = NAME[n.kind] + ' selected. Drag it to move it, drag from its dot to draw an arrow.';
+  } else if (n) msg = NAME[n.kind] + ' selected.' + (n.kind === 'start' ? ' Drag from its dot to the first step.' : '');
+  else if (sel) msg = 'Arrow selected. Press Delete to remove it, or drag from the dot again to point it somewhere else.';
+  else if (full) msg = 'The chart is full (' + LIMITS.nodes + ' shapes).';
+  st.textContent = msg; st.className = bad ? 'bad' : '';
+}
+
+/* ================= checks, and running the chart ================= */
+var problems = [];
+var run = null, runIds = [], runSig = '', runCase = null, timer = null, auto = false;
+var testRes = null, testSig = '', linkSnap = '';
+
+/* what the chart does, ignoring where the shapes sit: moving a shape does not disturb a run */
+function logicSig() { var c = toChart(); return JSON.stringify([c.nodes.map(function (n) { return [n.kind, n.text]; }), c.edges]); }
+function label(n) {
+  if (n.kind === 'start' || n.kind === 'end') return NAME[n.kind];
+  var t = n.text.trim().replace(/\s+/g, ' ');
+  return NAME[n.kind] + (t ? ' [ ' + (t.length > 26 ? t.slice(0, 25) + '…' : t) + ' ]' : ' (empty)');
+}
+function stopTimer() { if (timer) { clearTimeout(timer); timer = null; } }
+function resetRun() { stopTimer(); run = null; auto = false; }
+/* caseNo: step through with that test's input values; without it, every value is asked for */
+function startRun(caseNo) {
+  var given = caseNo === undefined ? [] : PROMPT.tests[caseNo].in;
+  var r = FLOW.start(toChart(), { interactive: true, inputs: given, noDecision: noDecision });
+  if (r.status === 'blocked') return false;
+  run = r; runIds = S.nodes.map(function (n) { return n.id; }); runSig = logicSig(); runCase = caseNo === undefined ? null : caseNo;
+  return true;
+}
+function finished() { return run && (run.status === 'done' || run.status === 'error' || run.status === 'limit'); }
+function reveal(id) {
+  var n = byId(id); if (!n) return;
+  var x = n.x * CELL, y = n.y * CELL, mx = 110, my = 90;
+  if (x - mx < scroller.scrollLeft) scroller.scrollLeft = Math.max(0, x - mx); else if (x + mx > scroller.scrollLeft + scroller.clientWidth) scroller.scrollLeft = x + mx - scroller.clientWidth;
+  if (y - my < scroller.scrollTop) scroller.scrollTop = Math.max(0, y - my); else if (y + my > scroller.scrollTop + scroller.clientHeight) scroller.scrollTop = y + my - scroller.clientHeight;
+}
+function afterStep() {
+  if (run.status !== 'running') stopTimer();
+  if (finished()) auto = false;
+  render();
+  var at = run.error ? run.error.node : run.at;
+  if (at !== null) reveal(runIds[at]);
+  if (run.status === 'waiting') { $('askInput').value = ''; $('askInput').focus({ preventScroll: true }); }
+}
+/* Step: the first press only shows where the chart begins */
+function stepOnce() {
+  closeEditor(true);
+  if (!run) { if (startRun()) afterStep(); else render(); return; }
+  if (run.status === 'running') { run.step(); afterStep(); }
+}
+function tick() {
+  timer = null;
+  if (!run || run.status !== 'running' || !auto) return;
+  run.step(); afterStep();
+  if (run && run.status === 'running' && auto) timer = setTimeout(tick, Number($('speedSel').value));
+}
+function play() {
+  closeEditor(true);
+  if (auto) { auto = false; stopTimer(); render(); return; }            // pause
+  if (!run || finished()) { resetRun(); if (!startRun()) { render(); return; } }
+  auto = true; render(); reveal(runIds[run.at]);
+  if (run.status === 'running') timer = setTimeout(tick, Number($('speedSel').value));
+  else if (run.status === 'waiting') $('askInput').focus({ preventScroll: true });
+}
+$('stepBtn').onclick = function () { auto = false; stopTimer(); stepOnce(); };
+$('playBtn').onclick = play;
+$('stopBtn').onclick = function () { resetRun(); render(); };
+$('askRow').addEventListener('submit', function (ev) {
+  ev.preventDefault();
+  if (!run || run.status !== 'waiting') return;
+  run.provide($('askInput').value); afterStep();
+  if (run && run.status === 'running' && auto) timer = setTimeout(tick, Number($('speedSel').value));
+});
+
+function renderSide() {
+  var blocked = problems.length > 0, fin = finished();
+  $('stepBtn').disabled = blocked || fin || (run && run.status === 'waiting');
+  $('playBtn').disabled = blocked;
+  $('playBtn').textContent = auto ? '⏸ Pause' : fin ? '▶ Run again' : '▶ Run';
+  $('stopBtn').disabled = !run;
+  var msg = '', cls = '';
+  if (blocked) msg = 'Fix what is listed under Checks, then the chart can run.';
+  else if (!run) msg = 'Press Step to walk through the chart one shape at a time, or Run to watch it go.';
+  else if (run.status === 'done') { msg = 'Finished: reached End after ' + run.steps + ' steps.'; cls = 'ok'; }
+  else if (run.status === 'error') { msg = 'Stopped at ' + label(byId(runIds[run.error.node])) + ': ' + run.error.msg; cls = 'bad'; }
+  else if (run.status === 'limit') { msg = 'Stopped after ' + run.steps.toLocaleString() + ' steps. This chart may loop forever.'; cls = 'bad'; }
+  else if (run.status === 'waiting') msg = 'Step ' + run.steps + '. Waiting for a value.';
+  else msg = (run.steps ? 'Step ' + run.steps + '. ' : '') + 'Next: ' + label(byId(runIds[run.at])) + '.';
+  if (run && runCase !== null) msg = 'Using test ' + (runCase + 1) + '\u2019s values. ' + msg;
+  $('runMsg').textContent = msg; $('runMsg').className = cls;
+  var waiting = !!run && run.status === 'waiting';
+  $('askRow').hidden = !waiting;
+  if (waiting) $('askLabel').textContent = 'Value for ' + run.want + ':';
+
+  var vars = $('vars'); vars.textContent = '';
+  var names = run ? run.names : [];
+  names.forEach(function (name) {
+    var tr = document.createElement('tr'), v = run.vars[name];
+    if (run.changed.indexOf(name) >= 0) tr.className = 'chg';
+    var a = document.createElement('td'), b = document.createElement('td');
+    a.textContent = name; b.textContent = typeof v === 'string' ? '"' + v + '"' : FLOW.fmt(v);
+    tr.appendChild(a); tr.appendChild(b); vars.appendChild(tr);
+  });
+  $('varsNone').hidden = names.length > 0;
+  var out = $('out'), lines = run ? run.out : [];
+  out.textContent = lines.join('\n'); out.classList.toggle('none', false);
+  if (!lines.length) { out.textContent = run ? 'Nothing written yet.' : ''; out.classList.toggle('none', true); }
+  else out.scrollTop = out.scrollHeight;
+
+  var list = $('checks'); list.textContent = '';
+  problems.forEach(function (p) {
+    var li = document.createElement('li'), n = p.node === null ? null : S.nodes[p.node];
+    if (!n) { var d = document.createElement('div'); d.className = 'plain'; d.textContent = p.msg; li.appendChild(d); }
+    else {
+      var b = document.createElement('button'), h = document.createElement('b');
+      h.textContent = label(n); b.appendChild(h); b.appendChild(document.createTextNode(p.msg));
+      b.title = 'Show this shape';
+      b.onclick = function () { sel = { type: 'node', id: n.id }; render(); reveal(n.id); };
+      li.appendChild(b);
+    }
+    list.appendChild(li);
+  });
+  $('checksOk').hidden = problems.length > 0;
+  renderTests(blocked);
+}
+
+/* ================= test cases ================= */
+function why(r, t) {
+  if (r.why === 'error') return 'Stopped at ' + label(S.nodes[r.error.node]) + ': ' + r.error.msg;
+  if (r.why === 'limit') return 'Ran ' + r.steps.toLocaleString() + ' steps without reaching End. It may loop forever.';
+  if (r.line >= r.got.length) return r.got.length ? 'Your chart stopped writing after ' + r.got.length + (r.got.length === 1 ? ' line.' : ' lines.') : 'Your chart wrote nothing.';
+  if (r.line >= t.out.length) return 'Your chart wrote more lines than expected.';
+  return t.out.length > 1 ? 'Line ' + (r.line + 1) + ' is different.' : 'The output is different.';
+}
+function renderTests(blocked) {
+  var box = $('testsBox'), tests = PROMPT ? PROMPT.tests : [];
+  box.hidden = !tests.length;
+  if (!tests.length) return;
+  $('testBtn').disabled = blocked;
+  var sum = $('testSum'), n = testRes ? testRes.filter(function (r) { return r.pass; }).length : 0;
+  sum.textContent = testRes ? (n === tests.length ? '\u2713 All ' + n + ' passed' : n + ' of ' + tests.length + ' passed') : '';
+  sum.className = testRes ? (n === tests.length ? 'ok' : 'bad') : '';
+  var list = $('tests'); list.textContent = '';
+  tests.forEach(function (t, i) {
+    var r = testRes ? testRes[i] : null, li = document.createElement('li');
+    li.className = r ? (r.pass ? 'pass' : 'fail') : '';
+    function add(parent, tag, text, cls) { var e = document.createElement(tag); if (text !== undefined) e.textContent = text; if (cls) e.className = cls; parent.appendChild(e); return e; }
+    var head = add(li, 'div', undefined, 'head');
+    add(head, 'span', r ? (r.pass ? '\u2713' : '\u2717') : '\u25cb', 'mark');
+    add(head, 'span', 'Test ' + (i + 1) + (r ? (r.pass ? ' passed' : ' failed') : ''));
+    add(head, 'span', undefined, 'grow');
+    var b = add(head, 'button', 'Step through');
+    b.title = 'Walk through the chart with this test\u2019s input values';
+    b.disabled = blocked;
+    b.onclick = function () { closeEditor(true); resetRun(); if (startRun(i)) afterStep(); else render(); };
+    var dl = add(li, 'dl', undefined, 'mono');
+    add(dl, 'dt', 'input'); add(dl, 'dd', t.in.length ? t.in.join(', ') : '(none)');
+    add(dl, 'dt', 'expect'); add(dl, 'dd', t.out.join('\n'));
+    if (r && !r.pass) {
+      add(dl, 'dt', 'yours');
+      var dd = add(dl, 'dd');
+      if (!r.got.length) dd.textContent = '(nothing)';
+      r.got.forEach(function (g, k) { if (k) dd.appendChild(document.createTextNode('\n')); if (k === r.line) add(dd, 'mark', g); else dd.appendChild(document.createTextNode(g)); });
+      add(li, 'div', why(r, t), 'why');
+    }
+    list.appendChild(li);
+  });
+}
+$('testBtn').onclick = function () {
+  closeEditor(true);
+  if (!PROMPT || problems.length) return;
+  var c = toChart();
+  testRes = PROMPT.tests.map(function (t) { return FLOW.runTest(c, t, { noDecision: noDecision }); });
+  testSig = logicSig();
+  render();
+};
+
+/* ================= typing in a shape ================= */
+function openEditor(id) {
+  var n = byId(id);
+  if (!n || n.kind === 'start' || n.kind === 'end') return;
+  closeEditor(true);
+  sel = { type: 'node', id: id }; render();
+  var g = geom(n), w = Math.max(g.w, 200), h = Math.max(g.h, n.kind === 'process' ? 78 : 44);
+  editing = id;
+  editor.value = n.text;
+  editor.placeholder = PLACEHOLDER[n.kind];
+  editor.style.width = w + 'px'; editor.style.height = h + 'px';
+  editor.style.left = Math.max(2, n.x * CELL - w / 2) + 'px'; editor.style.top = Math.max(2, n.y * CELL - h / 2) + 'px';
+  editor.hidden = false; editor.focus(); editor.select();
+}
+function closeEditor(keep) {
+  if (editing === null) return;
+  var n = byId(editing); editing = null; editor.hidden = true;
+  if (keep && n) {
+    n.text = editor.value.replace(/\r\n?/g, '\n').replace(/[\x00-\x09\x0b-\x1f]/g, '').trim().slice(0, LIMITS.nodeText);
+    // in a Process box a typed <- becomes a real arrow
+    if (n.kind === 'process') n.text = n.text.replace(/^([ \t]*[A-Za-z_][A-Za-z0-9_]*[ \t]*)<-/gm, '$1\u2190');
+    commit();
+  }
+}
+editor.addEventListener('keydown', function (ev) {
+  var n = byId(editing);
+  if (ev.key === 'Escape') { ev.preventDefault(); closeEditor(false); svg.focus({ preventScroll: true }); }
+  else if (ev.key === 'Enter' && (ev.metaKey || ev.ctrlKey || !(n && n.kind === 'process') && !ev.shiftKey)) { ev.preventDefault(); closeEditor(true); svg.focus({ preventScroll: true }); }
+  ev.stopPropagation();
+});
+editor.addEventListener('blur', function () { closeEditor(true); });
+
+/* ================= mouse and touch on the canvas ================= */
+function pt(ev) { var r = svg.getBoundingClientRect(); return { x: ev.clientX - r.left, y: ev.clientY - r.top }; }
+function nodeUnder(ev) {
+  var hit = document.elementFromPoint(ev.clientX, ev.clientY), g = hit && hit.closest ? hit.closest('g.node') : null;
+  return g ? Number(g.getAttribute('data-node')) : null;
+}
+svg.addEventListener('pointerdown', function (ev) {
+  if (ev.button || readOnly) return;
+  closeEditor(true);
+  var p = pt(ev), t = ev.target, h = t.closest('.handle'), ng = t.closest('g.node'), eg = t.closest('.edgehit');
+  if (h) {
+    var from = Number(h.getAttribute('data-node'));
+    sel = { type: 'node', id: from };
+    drag = { type: 'wire', from: from, port: Number(h.getAttribute('data-handle')), x: p.x, y: p.y, over: null };
+  } else if (ng) {
+    var n = byId(Number(ng.getAttribute('data-node')));
+    sel = { type: 'node', id: n.id };
+    drag = { type: 'move', id: n.id, ox: p.x - n.x * CELL, oy: p.y - n.y * CELL, sx: p.x, sy: p.y, moved: false };
+  } else if (eg) {
+    var k = eg.getAttribute('data-edge').split(':'); sel = { type: 'edge', from: Number(k[0]), port: Number(k[1]) };
+  } else sel = null;
+  if (drag) { try { svg.setPointerCapture(ev.pointerId); } catch (e) {} ev.preventDefault(); }
+  svg.focus({ preventScroll: true });
+  render();
+});
+svg.addEventListener('pointermove', function (ev) {
+  if (!drag) return;
+  var p = pt(ev);
+  if (drag.type === 'move') {
+    if (!drag.moved && Math.abs(p.x - drag.sx) + Math.abs(p.y - drag.sy) < 5) return;
+    drag.moved = true;
+    var n = byId(drag.id), x = clamp(Math.round((p.x - drag.ox) / CELL), 3, MAXX), y = clamp(Math.round((p.y - drag.oy) / CELL), 1, MAXY);
+    if (x !== n.x || y !== n.y) { n.x = x; n.y = y; render(); }
+  } else {
+    drag.x = p.x; drag.y = p.y;
+    var over = nodeUnder(ev), o = over === null ? null : byId(over);
+    drag.over = o && o.kind !== 'start' ? over : null;
+    render();
+  }
+});
+function endDrag(ev, cancelled) {
+  if (!drag) return;
+  var d = drag; drag = null;
+  try { svg.releasePointerCapture(ev.pointerId); } catch (e) {}
+  if (cancelled) { restore(last); return; }
+  if (d.type === 'wire') { if (d.over !== null) setEdge(d.from, d.port, d.over); commit(); return; }
+  if (d.moved) { lastTap.id = null; commit(); return; }
+  // a tap; two quick taps on the same shape open it for typing
+  var now = Date.now();
+  if (lastTap.id === d.id && now - lastTap.at < 450) { lastTap.id = null; openEditor(d.id); }
+  else { lastTap = { id: d.id, at: now }; render(); }
+}
+svg.addEventListener('pointerup', function (ev) { endDrag(ev, false); });
+svg.addEventListener('pointercancel', function (ev) { endDrag(ev, true); });
+
+/* ================= keyboard ================= */
+function deleteSelection() {
+  if (!sel) return;
+  if (sel.type === 'node') removeNode(sel.id);
+  else S.edges = S.edges.filter(function (e) { return !(e.from === sel.from && e.port === sel.port); });
+  sel = null; commit();
+}
+document.addEventListener('keydown', function (ev) {
+  var tag = (ev.target.tagName || '').toLowerCase();
+  if (tag === 'textarea' || tag === 'input' || tag === 'select' || readOnly) return;
+  var mod = ev.metaKey || ev.ctrlKey, k = ev.key;
+  if (mod && (k === 'z' || k === 'Z')) { ev.preventDefault(); if (ev.shiftKey) redo(); else undo(); return; }
+  if (mod && (k === 'y' || k === 'Y')) { ev.preventDefault(); redo(); return; }
+  if (mod || ev.altKey || tag === 'button' && (k === 'Enter' || k === ' ')) return;
+  if (k === 'Delete' || k === 'Backspace') { if (sel) { ev.preventDefault(); deleteSelection(); } return; }
+  if (k === 'Escape') { if (drag) { drag = null; restore(last); } else { sel = null; render(); } return; }
+  var n = sel && sel.type === 'node' ? byId(sel.id) : null;
+  if (!n) return;
+  if (k === 'Enter') { ev.preventDefault(); openEditor(n.id); return; }
+  var step = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[k];
+  if (step) { ev.preventDefault(); n.x = clamp(n.x + step[0], 3, MAXX); n.y = clamp(n.y + step[1], 1, MAXY); commit(); }
+});
+
+/* ================= the palette ================= */
+/* a free spot for a shape added by clicking: under the selected shape, else under the one added last */
+function freeSpot() {
+  var base = sel && sel.type === 'node' ? byId(sel.id) : null, x, y;
+  if (!base) S.nodes.forEach(function (n) { if (n.kind !== 'end' && (!base || n.id > base.id)) base = n; });
+  if (base) { x = base.x; y = base.y + 6; }
+  else {
+    var view = { x: Math.round((scroller.scrollLeft + scroller.clientWidth / 2) / CELL), y: Math.round((scroller.scrollTop + 80) / CELL) };
+    x = clamp(view.x, 6, MAXX); y = Math.max(3, view.y);
+  }
+  function clash() { return S.nodes.some(function (n) { return Math.abs(n.x - x) < 6 && Math.abs(n.y - y) < 4; }); }
+  for (var tries = 0; clash() && tries < 80; tries++) y += 2;
+  return { x: x, y: y };
+}
+function place(kind, x, y) {
+  if (readOnly || (kind === 'decision' && noDecision)) return;
+  if (S.nodes.length >= LIMITS.nodes) return;
+  if (kind === 'start' && S.nodes.some(function (n) { return n.kind === 'start'; })) return;
+  closeEditor(true);
+  var n = addNode(kind, x, y);
+  sel = { type: 'node', id: n.id };
+  commit();
+  var top = n.y * CELL - 80, bottom = n.y * CELL + 120;
+  if (top < scroller.scrollTop) scroller.scrollTop = Math.max(0, top); else if (bottom > scroller.scrollTop + scroller.clientHeight) scroller.scrollTop = bottom - scroller.clientHeight;
+  if (kind !== 'start' && kind !== 'end') openEditor(n.id);
+}
+KINDS.forEach(function (kind) {
+  var b = document.createElement('button');
+  b.className = 'pal'; b.dataset.kind = kind; b.title = 'Drag onto the canvas, or click to add';
+  var icon = document.createElementNS(NS, 'svg'); icon.setAttribute('viewBox', '-42 -17 84 34');
+  var g = el('g', { 'class': 'node k-' + kind }, icon); el('path', { d: shapePath(kind, kind === 'decision' ? 70 : 72, kind === 'decision' ? 30 : 26), 'class': 'shape' }, g);
+  b.appendChild(icon);
+  var s = document.createElement('span'); s.textContent = NAME[kind]; b.appendChild(s);
+  $('shapes').appendChild(b);
+
+  var from = null, ghost = null;
+  b.addEventListener('pointerdown', function (ev) { if (ev.button || b.disabled) return; from = { x: ev.clientX, y: ev.clientY }; try { b.setPointerCapture(ev.pointerId); } catch (e) {} });
+  b.addEventListener('pointermove', function (ev) {
+    if (!from) return;
+    if (!ghost && Math.abs(ev.clientX - from.x) + Math.abs(ev.clientY - from.y) > 8) { ghost = document.createElement('div'); ghost.id = 'ghost'; ghost.textContent = NAME[kind]; document.body.appendChild(ghost); }
+    if (ghost) { ghost.style.left = ev.clientX + 'px'; ghost.style.top = ev.clientY + 'px'; }
+  });
+  function finish(ev, drop) {
+    if (!from) return;
+    var dragged = !!ghost; from = null;
+    if (ghost) { ghost.remove(); ghost = null; }
+    if (!dragged || !drop) return dragged;
+    var r = scroller.getBoundingClientRect();
+    if (ev.clientX >= r.left && ev.clientX <= r.right && ev.clientY >= r.top && ev.clientY <= r.bottom) { var p = pt(ev); place(kind, p.x / CELL, p.y / CELL); }
+    return true;
+  }
+  var wasDrag = false;
+  b.addEventListener('pointerup', function (ev) { wasDrag = finish(ev, true); });
+  b.addEventListener('pointercancel', function (ev) { wasDrag = finish(ev, false); });
+  b.addEventListener('click', function () { if (wasDrag) { wasDrag = false; return; } var s = freeSpot(); place(kind, s.x, s.y); });
+});
+
+/* ================= buttons ================= */
+$('undoBtn').onclick = undo;
+$('redoBtn').onclick = redo;
+$('delBtn').onclick = deleteSelection;
+$('editBtn').onclick = function () { if (sel && sel.type === 'node') openEditor(sel.id); };
+$('resetBtn').onclick = function () {
+  if (!confirm('Clear the canvas and start over? (You can still undo this.)')) return;
+  closeEditor(false); blank(); sel = null; commit();
+};
+window.addEventListener('resize', render);
+
+/* ================= the prompt ================= */
+function writeHash() {
+  if (readOnly || Q.p || authoring) return;
+  var parts = ['v=1'];
+  ['b', 's', 'q', 'nd', 'lock'].forEach(function (k) { if (Q[k]) parts.push(k + '=' + encodeURIComponent(Q[k])); });
+  history.replaceState(null, '', Q.b || Q.q ? '#' + parts.join('&') : location.pathname + location.search);
+}
+/* work out the prompt from the link, then open the chart saved for it */
+function keyFor(q) {
+  if (q.q) return 'flow_work|q|' + FLOWBANK.hashStr(q.q).toString(36) + '|' + q.q.length;
+  return q.b && FLOWBANK.has(q.b) ? 'flow_work|b|' + q.b : 'flow_work|draft';
+}
+function setPrompt() {
+  PROMPT = null; workKey = keyFor(Q);
+  if (Q.b && FLOWBANK.has(Q.b)) {
+    if (!FLOWBANK.isSeed(Q.s)) Q.s = FLOWBANK.practiceSeed();
+    PROMPT = FLOWBANK.get(Q.b, Q.s);
+    writeHash();
+  }
+}
+function showPrompt() {
+  if (authoring) {
+    $('pTitle').className = ''; $('pTitle').textContent = (PROMPT.title || '(no title yet)') + ' \u2014 preview';
+    $('pText').textContent = PROMPT.text || '(no prompt text yet)';
+    return;
+  }
+  $('pickBar').hidden = !!Q.q;
+  $('promptSel').value = PROMPT && Q.b ? Q.b : '';
+  $('newValsBtn').hidden = !(PROMPT && Q.b);
+  $('pTitle').textContent = PROMPT ? PROMPT.title : 'Free drawing';
+  $('pTitle').className = '';
+  $('pText').textContent = PROMPT ? PROMPT.text : 'No prompt: draw any chart you like and step through it. Choose a practice prompt above to get a task with tests.';
+  if (linkBad && !readOnly) { $('pTitle').textContent = 'This link is damaged'; $('pTitle').className = 'linkBad'; $('pText').textContent = 'The assignment in this link could not be read. Copy the link again from where it was posted.'; }
+}
+function openWork() {
+  closeEditor(false); resetRun(); testRes = null; sel = null; undoStack = []; redoStack = [];
+  $('submitBox').hidden = true; $('linkArea').hidden = true; linkSnap = '';
+  // t0: when this prompt was first opened in this browser (kept through reloads)
+  try { t0 = localStorage.getItem('flow_t0|' + workKey); if (!t0) { t0 = Date.now().toString(36); localStorage.setItem('flow_t0|' + workKey, t0); } } catch (e) { t0 = Date.now().toString(36); }
+  var saved = null;
+  try { saved = JSON.parse(localStorage.getItem(workKey)); } catch (e) {}
+  if (saved && saved.nodes && saved.nodes.length) fromChart(saved); else blank();
+  if (noDecision && !authoring) S.nodes.filter(function (n) { return n.kind === 'decision'; }).forEach(function (n) { removeNode(n.id); });
+  last = snap();
+  showPrompt(); render();
+}
+(function () {
+  var selEl = $('promptSel'), o = document.createElement('option');
+  o.value = ''; o.textContent = 'Free drawing (no prompt)'; selEl.appendChild(o);
+  FLOWBANK.list.forEach(function (p) { var op = document.createElement('option'); op.value = p.id; op.textContent = p.title; selEl.appendChild(op); });
+  selEl.onchange = function () {
+    closeEditor(true);
+    Q = selEl.value ? { b: selEl.value, s: FLOWBANK.practiceSeed() } : {};
+    if (noDecision) Q.nd = '1';
+    setPrompt(); writeHash(); openWork();
+  };
+  $('newValsBtn').onclick = function () {
+    Q.s = FLOWBANK.practiceSeed(); PROMPT = FLOWBANK.get(Q.b, Q.s); writeHash();
+    resetRun(); testRes = null; render();
+  };
+  window.addEventListener('hashchange', function () { location.reload(); });   // a different link pasted into this tab
+})();
+
+/* ================= the submission link =================
+   Everything rides after the # (never sent to a server): the prompt, the
+   chart, the name, two timestamps and a seal. Pass/fail is NOT in the link:
+   whoever opens it runs the tests again.                                    */
+var FIELDS = ['v', 'b', 's', 'q', 'nd', 'lock', 't0', 'name', 'p', 'at', 'a'];   // order in the link; all of them are sealed
+var SEALER = DOJO.makeSealer([110, 106, 108, 108, 106, 127, 127, 127, 126, 103, 96, 97, 122, 126, 124, 106, 121, 125, 102, 111].map(function (c) { return String.fromCharCode(c ^ 0x2b); }).join(''), FIELDS);
+var t0 = '';
+
+function submitNotes() {
+  var notes = [];
+  if (problems.length) notes.push('Your chart has ' + problems.length + (problems.length === 1 ? ' thing' : ' things') + ' listed under Checks, so it cannot run yet. You can still submit it.');
+  else if (PROMPT && PROMPT.tests.length) {
+    var c = toChart(), n = PROMPT.tests.filter(function (t) { return FLOW.runTest(c, t, { noDecision: noDecision }).pass; }).length;
+    if (n < PROMPT.tests.length) notes.push('Your chart passes ' + n + ' of the ' + PROMPT.tests.length + ' tests. You can still submit it.');
+  }
+  $('submitWarn').textContent = notes.join('\n'); $('submitWarn').className = '';
+}
+$('submitBtn').onclick = function () {
+  closeEditor(true);
+  $('submitBox').hidden = !$('submitBox').hidden;
+  if ($('submitBox').hidden) return;
+  if (!$('nameInput').value) { try { $('nameInput').value = localStorage.getItem('flow_name') || ''; } catch (e) {} }
+  submitNotes(); $('nameInput').focus(); $('submitBox').scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+};
+$('makeLinkBtn').onclick = function () {
+  closeEditor(true);
+  var name = $('nameInput').value.replace(/\s+/g, ' ').trim();
+  $('nameInput').classList.toggle('need', !name);
+  if (!name) { $('nameInput').focus(); return; }
+  try { localStorage.setItem('flow_name', name); } catch (e) {}
+  var shot = snap();
+  FLOWPACK.packChart(toChart()).then(function (a) {
+    var q = { v: '1', b: Q.b, s: Q.s, q: Q.q, nd: Q.nd, lock: Q.lock, t0: t0, name: name, p: '1', at: Date.now().toString(36), a: a };
+    var link = location.origin + location.pathname + DOJO.buildHash(q, FIELDS, SEALER.seal);
+    if (link.length > LIMITS.link) {
+      $('linkArea').hidden = true; linkSnap = '';
+      $('submitWarn').textContent = 'This chart is too big to fit in a link (' + link.length.toLocaleString() + ' characters; the most is ' + LIMITS.link.toLocaleString() + '). Shorten the text in your shapes, then try again.';
+      $('submitWarn').className = 'bad';
+      return;
+    }
+    submitNotes();
+    $('submitLink').value = link; $('linkArea').hidden = false; $('copyMsg').textContent = ''; linkSnap = shot;
+    $('linkArea').scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+  }, function (e) { $('submitWarn').textContent = e.message; $('submitWarn').className = 'bad'; });
+};
+$('copyBtn').onclick = function () {
+  var ta = $('submitLink');
+  function done(ok) { $('copyMsg').textContent = ok ? 'Copied. Paste it into your Canvas answer.' : 'Could not copy by itself. Select the link above and copy it.'; }
+  if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(ta.value).then(function () { done(true); }, function () { ta.select(); done(document.execCommand('copy')); });
+  else { ta.select(); done(document.execCommand('copy')); }
+};
+$('openLinkBtn').onclick = function () { window.open($('submitLink').value, '_blank', 'noopener'); };
+$('clearLink').onclick = function (ev) {
+  ev.preventDefault();
+  if (!confirm('Remove every chart and the name saved by this page in this browser? This cannot be undone.')) return;
+  try { Object.keys(localStorage).forEach(function (k) { if (k.indexOf('flow_') === 0) localStorage.removeItem(k); }); } catch (e) {}
+  readOnly = true;      // so nothing is saved again on the way out
+  location.reload();
+};
+
+/* ================= a submitted chart, opened to look at ================= */
+var sealBad = false, chartBad = false, instructor = false;
+function span(ms) {
+  var sec = Math.round(ms / 1000), m = Math.floor(sec / 60), h = Math.floor(m / 60), d = Math.floor(h / 24);
+  if (sec < 60) return sec + ' seconds';
+  if (m < 60) return m + ' min ' + (sec % 60) + ' s';
+  if (h < 48) return h + ' h ' + (m % 60) + ' min';
+  return d + ' days';
+}
+function renderSummary() {
+  var box = $('summary');
+  box.hidden = !readOnly;
+  if (!readOnly) return;
+  box.textContent = ''; box.className = 'card' + (sealBad || chartBad ? ' bad' : '');
+  function add(parent, tag, text, cls) { var e = document.createElement(tag); if (text !== undefined) e.textContent = text; if (cls) e.className = cls; parent.appendChild(e); return e; }
+  if (chartBad) { add(box, 'div', 'This link is damaged: the chart in it could not be read. Ask for the link to be copied again.', 'fb bad'); return; }
+  if (sealBad) { var w = add(box, 'div', undefined, 'fb bad'); add(w, 'b', '\u26a0 This link was edited after it was created. '); w.appendChild(document.createTextNode('The name, the times, the prompt or the chart may not be what the page produced.')); }
+  add(box, 'h2', 'Submitted chart' + (Q.name ? ': ' + Q.name : ''));
+  var tb = add(add(box, 'table'), 'tbody');
+  function row(k, v, cls) { var tr = add(tb, 'tr'); add(tr, 'th', k); add(tr, 'td', v, cls); }
+  row('Prompt', PROMPT ? PROMPT.title : linkBad ? 'could not be read' : 'Free drawing (no prompt)', linkBad ? 'warn' : '');
+  row('Taken from', Q.q ? (Q.lock === '1' ? 'an assignment link' : 'an authored prompt link (not marked as an assignment)') : Q.b ? 'a built-in practice prompt (seed ' + (Q.s || '?') + ')' : 'the blank page');
+  if (Q.nd === '1') row('Option', 'no Decision shapes');
+  row('Seal', sealBad ? 'does not match' : 'intact', sealBad ? 'warn' : 'good');
+  var a = DOJO.toDate(Q.t0), b = DOJO.toDate(Q.at);
+  row('First opened', a ? a.toLocaleString() : 'not recorded');
+  row('Submitted', b ? b.toLocaleString() : 'not recorded');
+  row('Time between', a && b && b >= a ? span(b - a) : 'not known');
+  row('Shapes', String(S.nodes.length));
+  if (problems.length) row('Checks', problems.length + (problems.length === 1 ? ' problem' : ' problems') + ' (listed at the right); the chart cannot run', 'warn');
+  else row('Checks', 'nothing to fix', 'good');
+  if (PROMPT && PROMPT.tests.length) {
+    if (testRes) { var n = testRes.filter(function (r) { return r.pass; }).length; row('Tests', n + ' of ' + testRes.length + ' passed (run just now, not taken from the link)', n === testRes.length ? 'good' : 'warn'); }
+    else row('Tests', 'not run, because the chart cannot run', 'warn');
+  }
+  var r2 = add(box, 'div', undefined, 'row');
+  var keep = add(r2, 'button', 'Keep working on this chart');
+  keep.title = 'Open this chart for editing, without the name and times';
+  keep.onclick = keepWorking;
+  add(box, 'p', 'This is a read-only view. Step, Run and the tests work; the chart cannot be changed here.' + (instructor ? ' Instructor view.' : ''), 'meta');
+}
+function keepWorking() {
+  var base = {}; ['b', 's', 'q', 'nd', 'lock'].forEach(function (k) { if (Q[k]) base[k] = Q[k]; });
+  var key = keyFor(base), had = null;
+  try { had = localStorage.getItem(key); } catch (e) {}
+  if (had && had !== JSON.stringify(toChart()) && !confirm('This browser already has a saved chart for this prompt. Replace it with this one?')) return;
+  try { localStorage.setItem(key, JSON.stringify(toChart())); } catch (e) {}
+  var parts = ['v=1']; Object.keys(base).forEach(function (k) { parts.push(k + '=' + encodeURIComponent(base[k])); });
+  location.hash = parts.join('&');       // the hashchange reloads the page
+}
+function openSubmission(chart) {
+  readOnly = true; document.body.classList.add('ro');
+  sealBad = !SEALER.ok(Q); chartBad = !chart;
+  if (chart) fromChart(chart); else S = { nodes: [], edges: [], nextId: 1 };
+  last = snap(); sel = null;
+  showPrompt(); render();
+  if (PROMPT && PROMPT.tests.length && !problems.length) { var c = toChart(); testRes = PROMPT.tests.map(function (t) { return FLOW.runTest(c, t, { noDecision: noDecision }); }); testSig = logicSig(); render(); }
+  renderSummary();
+}
+
+/* ================= instructor key (as in the other dojos; one unlock covers them all) ================= */
+function setInstructor(on) {
+  instructor = on;
+  $('keyBox').hidden = true; $('keyLink').textContent = on ? 'instructor (on) \u00b7 lock' : 'instructor';
+  document.body.classList.toggle('instructor', on);
+  $('author').hidden = !on || readOnly;
+  if (!on && authoring) $('author').open = false;      // closing the form leaves authoring
+  renderSummary();
+}
+$('keyLink').onclick = function (ev) {
+  ev.preventDefault();
+  if (instructor) { DOJO.forgetKey(); setInstructor(false); return; }
+  $('keyBox').hidden = !$('keyBox').hidden; if (!$('keyBox').hidden) $('keyInput').focus();
+};
+$('keyGo').onclick = function () { DOJO.tryKey($('keyInput').value).then(function (ok) { $('keyMsg').textContent = ok ? '' : 'not accepted'; $('keyInput').value = ''; if (ok) setInstructor(true); }); };
+$('keyInput').addEventListener('keydown', function (ev) { if (ev.key === 'Enter') $('keyGo').click(); });
+
+/* ================= instructor: making an assignment link =================
+   While the form is open its prompt and tests are the page's prompt, and the
+   canvas holds a reference chart kept apart from any student work.          */
+var AUTHOR_KEY = 'flow_author', aTimer = null;
+function addTestRow(t) {
+  if ($('aTests').children.length >= LIMITS.tests) return;
+  var li = document.createElement('li'), pair = document.createElement('div'); pair.className = 'pair';
+  function box(caption, value) {
+    var d = document.createElement('div'), sp = document.createElement('span'), ta = document.createElement('textarea');
+    sp.textContent = caption; ta.rows = 3; ta.className = 'mono'; ta.spellcheck = false; ta.value = value;
+    d.appendChild(sp); d.appendChild(ta); pair.appendChild(d); return ta;
+  }
+  box('Input values', (t.in || []).join('\n')); box('Expected output', (t.out || []).join('\n'));
+  var rm = document.createElement('button'); rm.textContent = 'Remove'; rm.style.marginTop = '1.2rem';
+  rm.onclick = function () { li.remove(); formChanged(); };
+  pair.appendChild(rm); li.appendChild(pair);
+  var note = document.createElement('div'); note.className = 'note'; li.appendChild(note);
+  $('aTests').appendChild(li);
+}
+function linesOf(text, dropBlank) {
+  var l = text.replace(/\r\n?/g, '\n').split('\n').map(function (x) { return x.trim(); });
+  if (dropBlank) return l.filter(function (x) { return x !== ''; });
+  while (l.length && l[l.length - 1] === '') l.pop();
+  return l;
+}
+function readForm() {
+  var tests = Array.prototype.map.call($('aTests').children, function (li) {
+    var ta = li.querySelectorAll('textarea');
+    return { in: linesOf(ta[0].value, true), out: linesOf(ta[1].value, false) };
+  });
+  return { title: $('aTitle').value.replace(/\s+/g, ' ').trim(), text: $('aText').value.trim(), tests: tests, nd: $('aNd').checked };
+}
+function fillForm(f) {
+  $('aTitle').value = f.title || ''; $('aText').value = f.text || ''; $('aNd').checked = !!f.nd;
+  $('aTests').textContent = '';
+  (f.tests || []).slice(0, LIMITS.tests).forEach(addTestRow);
+  if (!$('aTests').children.length) addTestRow({});
+}
+/* make the form's prompt the page's prompt */
+function applyForm() {
+  var f = readForm();
+  try { localStorage.setItem(AUTHOR_KEY, JSON.stringify(f)); } catch (e) {}
+  // a test with no expected output yet is left out of the live Tests panel
+  PROMPT = { title: f.title, text: f.text, tests: f.tests.filter(function (t) { return t.out.length; }) };
+  noDecision = f.nd; testRes = null; resetRun();
+  $('aCount').textContent = '(' + $('aText').value.length + ' of ' + LIMITS.prompt + ')';
+  $('aAdd').disabled = $('aTests').children.length >= LIMITS.tests;
+  showPrompt(); render();
+}
+function formChanged() {
+  $('aLinkArea').hidden = true; $('aMsg').textContent = ''; $('aMsg').className = '';
+  clearTimeout(aTimer); aTimer = setTimeout(applyForm, 250);
+}
+function enterAuthor() {
+  if (authoring || readOnly) return;
+  closeEditor(true);
+  authoring = true; document.body.classList.add('authoring');
+  Q = {}; history.replaceState(null, '', location.pathname + location.search);
+  workKey = 'flow_work|author';
+  var f = null; try { f = JSON.parse(localStorage.getItem(AUTHOR_KEY)); } catch (e) {}
+  fillForm(f || {});
+  PROMPT = { title: '', text: '', tests: [] };
+  openWork(); applyForm();
+}
+function exitAuthor() {
+  if (!authoring) return;
+  clearTimeout(aTimer); applyForm();          // keep the last keystrokes
+  authoring = false; document.body.classList.remove('authoring');
+  noDecision = false; Q = {};
+  setPrompt(); openWork();
+}
+$('author').addEventListener('toggle', function () { if ($('author').open) enterAuthor(); else exitAuthor(); });
+$('author').addEventListener('input', function (ev) { if (ev.target.id !== 'aLoad') formChanged(); });
+$('aAdd').onclick = function () { addTestRow({}); formChanged(); };
+$('aClear').onclick = function () { if (confirm('Clear the title, prompt and tests? (The chart on the canvas is kept.)')) { fillForm({}); formChanged(); } };
+function aSay(text, cls) { $('aMsg').textContent = text; $('aMsg').className = cls || ''; }
+
+/* run the canvas chart on each test's inputs and write down what it outputs */
+$('aFill').onclick = function () {
+  closeEditor(true); clearTimeout(aTimer); applyForm();
+  if (problems.length) { aSay('The chart on the canvas cannot run yet. Fix what is listed under Checks first.', 'bad'); return; }
+  var c = toChart(), filled = 0, stuck = 0;
+  Array.prototype.forEach.call($('aTests').children, function (li, i) {
+    var ta = li.querySelectorAll('textarea'), note = li.querySelector('.note'), inputs = linesOf(ta[0].value, true);
+    var r = FLOW.finish(FLOW.start(c, { inputs: inputs, noDecision: noDecision }));
+    note.textContent = '';
+    if (r.status === 'done') { ta[1].value = r.out.join('\n'); filled++; if (!r.out.length) note.textContent = 'The chart wrote nothing for these inputs.'; }
+    else { stuck++; note.textContent = r.status === 'limit' ? 'The chart did not reach End with these inputs (it may loop forever).' : 'The chart stopped at ' + label(S.nodes[r.error.node]) + ': ' + r.error.msg; }
+  });
+  clearTimeout(aTimer); applyForm();
+  $('aLinkArea').hidden = true;
+  aSay('Filled the expected output of ' + filled + (filled === 1 ? ' test' : ' tests') + ' from the chart.' + (stuck ? ' ' + stuck + ' could not be run; see the note under each.' : '') + ' Read them over: they are only as right as the chart.', stuck ? 'bad' : 'ok');
+};
+
+$('aMake').onclick = function () {
+  closeEditor(true); clearTimeout(aTimer); applyForm();
+  var f = readForm(), empty = 0;
+  $('aLinkArea').hidden = true;
+  if (!f.title) { aSay('Give the assignment a title.', 'bad'); $('aTitle').focus(); return; }
+  if (!f.text) { aSay('Write the prompt.', 'bad'); $('aText').focus(); return; }
+  f.tests.forEach(function (t) { if (!t.out.length) empty++; });
+  if (empty) { aSay(empty + (empty === 1 ? ' test has' : ' tests have') + ' no expected output. Fill it in (or use the Fill button), or remove the test.', 'bad'); return; }
+  FLOWPACK.packPrompt(f).then(function (q) {
+    var link = location.origin + location.pathname + '#v=1&q=' + q + (f.nd ? '&nd=1' : '') + '&lock=1';
+    $('aLink').value = link; $('aLinkArea').hidden = false; $('aCopyMsg').textContent = '';
+    var notes = [link.length.toLocaleString() + ' characters.'];
+    if (!f.tests.length) notes.push('It has no tests, so students get no pass or fail.');
+    else if (problems.length) notes.push('Not checked: the chart on the canvas cannot run.');
+    else {
+      var c = toChart(), n = f.tests.filter(function (t) { return FLOW.runTest(c, t, { noDecision: f.nd }).pass; }).length;
+      notes.push(n === f.tests.length ? 'The chart on the canvas passes all ' + n + ' tests.' : 'Careful: the chart on the canvas passes only ' + n + ' of the ' + f.tests.length + ' tests.');
+    }
+    aSay('Assignment link made. ' + notes.join(' '), /Careful|Not checked|no tests/.test(notes.join(' ')) ? 'bad' : 'ok');
+  }, function (e) { aSay(e.message, 'bad'); });
+};
+$('aCopy').onclick = function () {
+  var ta = $('aLink');
+  function done(ok) { $('aCopyMsg').textContent = ok ? 'Copied. Post it where students will find the assignment.' : 'Could not copy by itself. Select the link above and copy it.'; }
+  if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(ta.value).then(function () { done(true); }, function () { ta.select(); done(document.execCommand('copy')); });
+  else { ta.select(); done(document.execCommand('copy')); }
+};
+$('aOpen').onclick = function () { window.open($('aLink').value, '_blank', 'noopener'); };
+
+/* load an assignment link (or a submission made from one) back into the form */
+$('aLoadBtn').onclick = function () {
+  var text = $('aLoad').value.trim(), i = text.indexOf('#'), q = {};
+  (i < 0 ? text : text.slice(i + 1)).split('&').forEach(function (kv) { var k = kv.indexOf('='); if (k > 0) { try { q[kv.slice(0, k)] = decodeURIComponent(kv.slice(k + 1)); } catch (e) {} } });
+  if (!q.q) { aSay('That is not an assignment link: it carries no prompt.', 'bad'); return; }
+  var now = readForm();
+  if ((now.title || now.text) && !confirm('Replace the title, prompt and tests in the form with the ones from this link?')) return;
+  FLOWPACK.unpackPrompt(q.q).then(function (p) {
+    fillForm({ title: p.title, text: p.text, tests: p.tests, nd: q.nd === '1' });
+    $('aLoad').value = ''; clearTimeout(aTimer); applyForm(); $('aLinkArea').hidden = true;
+    aSay('Loaded “' + p.title + '” with ' + p.tests.length + (p.tests.length === 1 ? ' test.' : ' tests.') + ' Change what you like, then create a new link. Links already posted are not changed.', 'ok');
+  }, function () { aSay('That link is damaged: its prompt could not be read.', 'bad'); });
+};
+
+/* ================= copy as Mermaid ================= */
+$('mermaidBtn').onclick = function () {
+  closeEditor(true);
+  var b = $('mermaidBtn'), text = FLOW.toMermaid(toChart());
+  function done(ok) { b.textContent = ok ? 'Copied ✓' : 'Could not copy'; setTimeout(function () { b.textContent = 'Copy as Mermaid'; }, 1800); }
+  function oldWay() {
+    var ta = document.createElement('textarea'); ta.value = text; ta.style.position = 'fixed'; ta.style.opacity = '0';
+    document.body.appendChild(ta); ta.select();
+    var ok = false; try { ok = document.execCommand('copy'); } catch (e) {}
+    ta.remove(); done(ok);
+  }
+  if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(text).then(function () { done(true); }, oldWay); else oldWay();
+};
+
+/* ================= start ================= */
+(function () {
+  var ready = Promise.resolve();
+  if (Q.q) ready = FLOWPACK.unpackPrompt(Q.q).then(function (p) { PROMPT = p; workKey = keyFor(Q); }, function () { linkBad = true; });
+  else setPrompt();
+  ready.then(function () {
+    if (Q.p === '1') return FLOWPACK.unpackChart(Q.a || '').then(openSubmission, function () { openSubmission(null); });
+    openWork();
+  }).then(function () { DOJO.savedKeyOk().then(function (ok) { if (ok) setInstructor(true); }); });
+})();
+
+/* for the next build steps (running, submitting) and for trying things in the console */
+window.FLOWEDIT = { chart: toChart, load: function (c) { fromChart(c); sel = null; commit(); } };
+})();
+</script>
+</body>
+</html>

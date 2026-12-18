@@ -1,0 +1,455 @@
+FLOW CHART DOJO — PROJECT SPEC
+(Companion to the COMP 220 dojos; aimed at the intro Python and C++ classes)
+
+OVERVIEW
+--------
+Flow Chart Dojo lets students design a program as a flow chart, in response
+to a written prompt, before (or instead of) writing code. It belongs to no
+programming language, so the same page serves the intro Python and intro C++
+classes.
+
+Students drag shapes onto a canvas, type into them, and wire them together.
+The chart is EXECUTABLE: the page can step through it, show the variables
+changing, and run it against test cases.
+
+Like the other dojos, the page is a static web page, the student's work is
+encoded in a link, and that link is what the student submits into a Canvas
+quiz.
+
+Decisions already made:
+- Free-form wiring. Spaghetti charts are allowed.
+- Charts are executable and checked against test cases.
+- Prompts come from instructor-authored links, plus a small built-in bank
+  for practice.
+- The link records the usual start and submit timestamps, nothing more
+  about the editing process.
+- Version 1 handles single values only (numbers, strings, booleans). No
+  lists yet.
+- Mermaid is an export format only. It is not the editor and not the
+  stored format.
+
+
+SHAPES
+------
+Six node kinds, dragged from a palette onto a snap-to-grid canvas:
+
+  Kind      Shape           Arrows out        Holds
+  Start     rounded pill    1                 nothing
+  End       rounded pill    0                 nothing
+  Input     parallelogram   1                 one or more variable names
+  Output    parallelogram   1                 one or more expressions
+  Process   rectangle       1                 one or more assignments
+  Decision  diamond         2 (yes and no)    one condition
+
+- Any node except Start may have any number of arrows coming in.
+- A chart has exactly one Start and at least one End.
+- A new chart opens with a Start and an End already placed.
+
+
+EDITING
+-------
+- Drag from the palette to add a node. Drag a node to move it.
+- Drag from a node's out-port to another node to wire them. A Decision has
+  two out-ports, labelled yes and no.
+- Dragging a new arrow from a port that already has one replaces it.
+- Double-click (or double-tap) a node to edit its text.
+- Select a node or arrow and press Delete, or use an on-screen delete
+  button, to remove it. Deleting a node removes its arrows.
+- Undo and redo within the session.
+- Arrows are simple elbow or curved lines from port to port. There is no
+  automatic routing, and no draggable bend points in version 1.
+- Works with mouse and touch (Chromebooks, tablets).
+
+
+THE NOTATION
+------------
+A small neutral notation, the same for both courses. It accepts the
+spellings students bring from either language.
+
+Values
+- Numbers (whole or decimal), strings in single or double quotes, and
+  true / false.
+
+Variables
+- Letters, digits and underscore, not starting with a digit. Case matters.
+- A variable exists once it has been assigned or read by an Input node.
+  Using one before that is a run error.
+
+Process nodes
+- One assignment per line:  total ← total + n
+- Accepted spellings of the arrow: ←, <-, and =. Inside a Process node a
+  single = always means assignment.
+
+Decision nodes
+- One condition:  n mod 2 = 0
+- Inside a Decision node a single = means "equals". == is also accepted.
+- Not-equal: !=, <>, or ≠. Also <, <=, >, >=.
+- and / or / not, also accepted as && / || / !.
+
+Arithmetic
+- + - * / with the usual precedence and parentheses.
+- / is always true division (7 / 2 is 3.5).
+- div is whole-number division and mod is the remainder. These two words
+  exist so the notation does not inherit either language's rules for /.
+- On negative numbers div and mod follow the Python (mathematical) rule:
+  div rounds down, and mod takes the sign of the divisor, so -7 div 3 is
+  -3 and -7 mod 3 is 2. C++ gives -2 and -1. The page's notation help
+  says this in one line, since the C++ class will meet the difference.
+- + also joins two strings. Mixing a number and a string with + is a run
+  error.
+
+Input nodes
+- One or more variable names, separated by commas. Each takes the next
+  input value. A value that reads as a number becomes a number; anything
+  else is a string.
+
+Output nodes
+- One or more expressions, separated by commas. Each Output node writes
+  one line, with its values separated by a space.
+
+Forgiving spellings (added while building the parser)
+- % is accepted for mod and // for div.
+- true, false, and, or, not, div, mod are recognised in any capitals
+  (True, AND), and cannot be used as variable names.
+- A leading "if" in a Decision, "input" / "read" / "get" in an Input, and
+  "output" / "print" / "display" / "write" in an Output is ignored, so
+  "print total" and "print(total)" both work.
+- A trailing semicolon on a Process line is ignored.
+- Curly quotes count as straight quotes.
+
+Strictness (added while building the runner)
+- Comparing a number with text, or either with true/false, is a run error
+  rather than quietly false.
+- and / or / not need true/false values, and a Decision must work out to
+  true or false. There is no "0 counts as false".
+- Chained comparisons (1 < x < 5) are refused with a hint to use "and",
+  because Python and C++ read them differently.
+- Shorthand like x += 1, typed declarations like int x = 5, function
+  calls and ** are refused, each with its own plain-language hint.
+
+Errors
+- A node whose text does not parse is marked on the canvas as soon as the
+  student finishes editing it, with a short plain-language message.
+
+
+CHECKS BEFORE RUNNING
+---------------------
+Shown live, on the canvas and in a short list:
+- No Start, or more than one.
+- No End.
+- A node with a missing arrow out (a Decision needs both yes and no).
+- A node that cannot be reached from Start.
+- A node whose text does not parse, or is empty.
+
+These are warnings while editing. A chart with any of them cannot be run
+or tested, but it CAN still be submitted.
+
+
+RUNNING A CHART
+---------------
+- Step: move one node forward. The current node is highlighted, and the
+  arrow just taken is highlighted.
+- Run: step automatically at an adjustable speed. Pause and Reset.
+- Variables panel: every variable and its current value, with the one that
+  just changed highlighted.
+- Output panel: the lines written so far.
+- Input: when running by hand, an Input node asks the student for a value.
+  When running a test, the test supplies the values in order.
+- A run ends at an End node, at a run error (the node is marked and the
+  message shown), or at the step limit.
+- Step limit: 10,000 steps. Reaching it is reported as "this chart may
+  loop forever".
+
+
+TEST CASES
+----------
+- A test case is a list of input values and the expected output lines.
+- "Run tests" runs every case and shows pass or fail for each, with the
+  expected and actual output side by side for a failing case.
+- Output is compared line by line, ignoring leading and trailing spaces.
+  A line that is a number on both sides is compared as a number, so 3 and
+  3.0 match.
+- A test fails if the chart asks for more input than the case supplies,
+  hits a run error, or reaches the step limit.
+- In version 1 all test cases are visible to the student. They act as
+  worked examples of what the prompt is asking for.
+- Each test has a "Step through" button that starts a run with that
+  test's input values, so a student can watch exactly where a failing
+  case goes wrong.
+- Test results are cleared as soon as the chart's logic changes, so a
+  stale "passed" is never shown. Moving shapes does not clear them.
+
+
+PROMPTS
+-------
+Instructor-authored (the main path)
+- With the instructor key unlocked, an authoring panel takes a title, the
+  prompt text and up to 8 test cases, and produces an ASSIGNMENT LINK to
+  post in Canvas.
+- The prompt and tests travel in the link. Adding an assignment never
+  requires editing the page.
+- The author can build a reference chart in the same session to confirm
+  that the tests are passable before posting. The reference chart is not
+  put in the assignment link.
+- "No decisions" option: the author can tick a box that hides the Decision
+  shape from the palette, for very early straight-line exercises. A chart
+  opened from such a link cannot contain a Decision, and the instructor
+  view says the option was on.
+
+The authoring panel as built
+- Shown only with the instructor key unlocked, as a fold-out above the
+  canvas: "Instructor: make an assignment link".
+- While it is open, the form's title, prompt and tests are the page's
+  live prompt, and the canvas holds a reference chart kept apart from any
+  student work. Run tests and Step through work against the form.
+- Test cases are typed one value per line.
+- "Fill expected output from my chart" runs the reference chart on each
+  test's inputs and writes what it outputs into Expected output. A test
+  the chart cannot finish gets a note saying why.
+- "Create assignment link" needs a title, a prompt, and expected output
+  for every test. It reports the link's length and whether the reference
+  chart passes the tests.
+- "Load": paste an existing assignment link (or a submission made from
+  one) to bring its title, prompt, tests and options back into the form.
+  Links already posted are not changed; a revised assignment is a new
+  link, and student work saved under the old link stays under the old.
+- The form and the reference chart are saved in the browser.
+- The key gates this panel only. The link format is not secret: someone
+  who reads the page's code could build an assignment-style link. The
+  summary on every submission shows the prompt it was made against.
+
+Built-in bank (practice)
+- A handful of prompts built into the page: for example sum of 1 to N,
+  largest of three, even or odd, countdown, average of values until a
+  sentinel.
+- Opening the page with no link offers these.
+- Practice prompts are SEEDED, like practice in the other dojos. Each
+  built-in prompt has a small generator that turns a seed into test input
+  values, and a built-in reference answer that computes the expected
+  output for them. A new six-character practice seed gives the same
+  prompt with different test values; the same seed always gives the same
+  tests.
+- "New values" draws a fresh seed. The seed is in the link, so a practice
+  submission can be re-checked against exactly the tests the student saw.
+- Each generator always includes the prompt's edge cases (for example
+  zero, a negative, a tie) so that a seed never produces an easy set.
+
+The bank as built (flow-bank.js; the id is the link's b field)
+  rect     Rectangle: area and perimeter (no decision needed)
+  avg3     Average of three (no decision needed)
+  evenodd  Even or odd
+  max3     Largest of three
+  sum      Sum of 1 to N
+  count    Countdown
+  mean     Average until -1
+- Each practice prompt keeps its own saved chart in the browser, so
+  switching prompts does not lose work. "Free drawing" has no prompt and
+  no tests.
+- Once practice links have been submitted, a prompt's generator must not
+  change, or an old link's seed would give different tests. A test pins
+  one seed's output (flow-bank.pinned.json) to catch this. To change a
+  prompt, add it under a new id.
+- The tests check, for 300 seeds of every prompt, that a correct chart
+  passes every generated case and that a plausible wrong chart (off by
+  one, a forgotten comparison, a missing "none" check) is caught.
+
+
+LINKS AND SUBMISSION
+--------------------
+Follows the other dojos: everything is in the part of the link after the
+#, which the browser never sends to the server.
+
+Proposed fields (final names are settled during implementation, and must
+not collide with fields dojo-core.js already gives meaning to):
+
+  v      link format version, present from day one
+  b      id of a built-in prompt (practice)
+  s      practice seed that sets that prompt's test values
+  q      an authored prompt with its tests, packed
+  nd     1 when the Decision shape is hidden ("no decisions")
+  lock   1 on an assignment link
+  name   the student's name
+  p      1 on a submission link (opens the read-only view)
+  a      the chart, packed
+  t0     when this assignment was first opened (kept through reloads)
+  at     when the submit link was made
+  z      the seal over all of the above
+
+- A SUBMISSION LINK is self-contained: prompt, tests, name, chart,
+  timestamps and seal. Opening it shows what was asked and what was drawn.
+- Pass/fail is NOT stored in the link. Whoever opens the link re-runs the
+  tests, so a result can never be edited in.
+- The seal is the same keyed checksum the other dojos use. It keeps honest
+  people honest; someone who reads the page's code can forge it.
+- Work in progress on an assignment link is saved in the browser's local
+  storage, keyed by the prompt, and restored on reload.
+- Submit asks for a name, then shows the link with a Copy button.
+  Submitting with failing tests or warnings is allowed, with a notice.
+
+As built
+- Link order: v, b, s, q, nd, lock, t0, name, p, at, a, then the seal z.
+  Every field is covered by the seal, so changing the name, a time, the
+  prompt or the chart by hand shows "This link was edited after it was
+  created" when the link is opened.
+- The seal key is this dojo's own (not shared with the other dojos), so a
+  seal from another dojo cannot be reused here.
+- t0 is kept per prompt in the browser's local storage, set the first
+  time that prompt is opened there.
+- The name is remembered in the browser to prefill the box next time.
+  "Clear my saved work" in the footer removes every saved chart, the
+  times and the name.
+- A link shown in the submit box is hidden again as soon as the chart
+  changes, so a stale link is not copied by mistake.
+- A submission can be made with no prompt (free drawing); it then has no
+  tests.
+- "Keep working on this chart" in the read-only view opens the chart for
+  editing again, without the name and times. If the browser already has
+  a different saved chart for that prompt it asks before replacing it.
+
+Packing the chart
+- Per node: kind, grid column, grid row, text. Per arrow: from-node,
+  which port, to-node.
+- Written as compact text, compressed with the browser's built-in
+  deflate, and written in URL-safe base64.
+- Limits: 60 nodes per chart, 120 characters of text per node, 800
+  characters of prompt, 8 test cases.
+- A submission link is never longer than 4,000 characters (see RESOLVED
+  QUESTIONS).
+- Target: a typical submission link (15 to 25 nodes) under 2,000
+  characters.
+
+Packed format, as built (flow-pack.js, link format v=1)
+- One record per shape: a kind letter, x and y in grid cells (two
+  characters each, 0 to 4095), one character per arrow out naming the
+  shape it goes to, then the shape's text. Arrows are stored with the
+  shape they leave, so there is no separate arrow list.
+- A prompt is packed the same way: title, text, then each test's inputs
+  and expected lines.
+- The packed field starts with a flag: 0 = stored as it is, 1 = deflated.
+  The packer keeps whichever is shorter (small charts are shorter
+  undeflated).
+- Unpacking refuses anything malformed with one message ("The link is
+  damaged") and refuses a link that would unpack to more than 20,000
+  characters.
+
+Measured link lengths (node measure-links.js; characters, whole link
+including page address, a 21-letter name, timestamps and seal)
+
+  Chart                              Shapes  Chart field  Submission link
+  Even or odd                             6           85              348
+  Largest of three                        8          105              420
+  Sum of 1 to N                           7          115              407
+  Countdown                               7          100              410
+  Average until -1                        9          159              538
+  Grade report (end-of-term size)        27          468            1,140
+  60 shapes, ordinary text               60          876            1,548
+  60 shapes each filled to 120 chars     60        7,355            7,974
+
+- The fixed part of a submission link is 135 characters.
+- The grade report's prompt (555 characters of text, 6 tests) packs to
+  537. A prompt at the 800-character limit should pack to roughly 750.
+- The target is met: typical work is 350 to 1,150 characters, and a full
+  60-shape chart with ordinary text is about 1,550.
+- The last row is the theoretical ceiling, not a realistic chart: every
+  shape stuffed with 120 characters of random text. It still round-trips,
+  but see the open question on a link-length cap.
+- For comparison, the realistic charts as deflated JSON are 1.6 to 2.7
+  times longer in the chart field.
+
+
+INSTRUCTOR VIEW
+---------------
+Opening a submission link shows the chart read-only with a summary:
+- Student name, prompt title.
+- Seal valid or not.
+- Opened at, submitted at, time between.
+- Tests passed, out of how many, re-run on the spot.
+- Any structural warnings.
+- Whether it came from an assignment link (lock=1) or from practice.
+
+The instructor (or the student) can Step and Run the submitted chart, but
+cannot edit it. A "Copy as Mermaid" button gives the chart as Mermaid text
+for pasting into notes or slides. That text is generated by the page; the
+Mermaid library itself is not loaded.
+
+The instructor key works as in the other dojos and shares their saved
+unlock.
+
+
+PRIVACY (FERPA)
+---------------
+- Static page. No server-side code, no accounts, no analytics, no cookies.
+- Nothing is loaded from a third party. Every script and font is served
+  from the same site.
+- The student's name and work exist in two places only: the browser's
+  local storage on the device they used, and the link they submit.
+- Because all of it sits after the # in the link, the web host never
+  receives a name or an answer.
+- The only copy held by the institution is the link in Canvas.
+- On a shared lab computer, saved work stays in that browser until
+  cleared. The page offers a "Clear my saved work" control.
+- The design keeps the page from ever receiving student records. How the
+  links are stored and shared afterwards is governed by the institution's
+  own practice.
+
+
+OUT OF SCOPE FOR VERSION 1
+--------------------------
+- Lists (indexing, length). The version field in the link is what allows
+  these to be added later without breaking old submissions.
+- Subroutine or function nodes.
+- A "show as Python / show as C++" view of the chart.
+- Recording the editing history, edit counts or run counts in the link.
+- Draggable bend points on arrows, and automatic layout.
+- Hidden test cases.
+
+
+TECHNICAL SHAPE
+---------------
+- Folder flowchart_dojo with index.html and its own copy of dojo-core.js,
+  matching the COMP 220 dojos. Plain JavaScript, no build step.
+- Canvas drawn in SVG with pointer events. No diagram library.
+- The notation's parser and the step-by-step runner are hand-written and
+  kept in their own file (flow-core.js), free of any page code, so they
+  can be tested on their own.
+- Compression uses the browser's built-in CompressionStream.
+
+
+COPY AS MERMAID (as built)
+--------------------------
+- A "Copy as Mermaid" button in the canvas toolbar, in both the editing
+  and the read-only view, puts the chart on the clipboard as Mermaid
+  flowchart text (top to bottom).
+- Start and End are rounded, Process a rectangle, Decision a diamond with
+  its arrows labelled yes and no, and Input and Output are parallelograms
+  whose text begins "input:" or "output:".
+- The student's own layout is not carried over: Mermaid lays the chart
+  out itself.
+- Characters Mermaid would misread (quotes, <, >, &, #) are written as
+  Mermaid entity codes, and line breaks as <br/>.
+
+
+BUILD ORDER
+-----------
+  1. Notation parser and runner, with tests, no interface.
+  2. Chart packing and unpacking; measure link lengths on sample charts.
+  3. Editor: palette, drag, wire, edit text, delete, undo.
+  4. Live checks, Step / Run, variables and output panels.
+  5. Test cases, built-in prompt bank.
+  6. Submit link, seal, saved work, instructor view.
+  7. Authoring panel for assignment links.
+  8. Copy as Mermaid.
+
+All eight steps are built.
+
+
+RESOLVED QUESTIONS
+------------------
+- mod and div on negative numbers follow the Python rule (see THE
+  NOTATION).
+- An assignment link can hide the Decision shape (see PROMPTS). There is
+  no cap on node count beyond the general 60-node limit.
+- Built-in practice prompts are seeded (see PROMPTS).
+- Link-length cap: the page will not make a submission link longer than
+  4,000 characters. It asks the student to shorten the text in their
+  shapes instead. (The largest realistic chart measured is about 1,550.)
