@@ -541,7 +541,7 @@ function render() {
     el('path', { d: p.d, 'class': 'edgehit', 'data-edge': e.from + ':' + e.port }, gEdges);
     if (byId(e.from).kind === 'decision') {
       var side = p.ns[0] === 0;   // leaving up or down: put the word beside the line; leaving sideways: above it
-      el('text', { x: p.a.x + p.ns[0] * 16 + (side ? 16 : 0), y: p.a.y + p.ns[1] * 14 + (side ? 4 : -7), 'text-anchor': 'middle', 'class': 'elabel' }, gLabels, e.port === 0 ? 'yes' : 'no');
+      el('text', { x: p.a.x + p.ns[0] * 16 + (side ? 16 : 0), y: p.a.y + p.ns[1] * 14 + (side ? 4 : -7), 'text-anchor': 'middle', 'class': 'elabel', 'data-edge': e.from + ':' + e.port }, gLabels, e.port === 0 ? 'yes' : 'no');
     }
   });
 
@@ -1341,11 +1341,11 @@ function demoMotion(prev, f) {
   if (f.edge) {             // a new arrow draws itself from the dot to the shape it points at; its head appears when it arrives
     var hitLine = svg.querySelector('.edgehit[data-edge="' + S.nodes[f.edge.from].id + ':' + f.edge.port + '"]'), line = hitLine && hitLine.previousSibling;
     if (!line || !line.animate || !line.getTotalLength) return;
-    var len = line.getTotalLength(), head = line.getAttribute('marker-end');
-    line.removeAttribute('marker-end');
+    var len = line.getTotalLength(), head = line.getAttribute('marker-end'), word = svg.querySelector('.elabel[data-edge="' + hitLine.getAttribute('data-edge') + '"]');
+    line.removeAttribute('marker-end'); if (word) word.style.opacity = '0';      // the yes/no word waits for the arrow too
     var d = line.animate([{ strokeDasharray: len + ' ' + len, strokeDashoffset: len }, { strokeDasharray: len + ' ' + len, strokeDashoffset: 0 }],
       { duration: Math.max(280, Math.round(700 * Number($('dSpeed').value))), easing: 'ease-in-out' });
-    d.onfinish = d.oncancel = function () { line.setAttribute('marker-end', head); };
+    d.onfinish = d.oncancel = function () { line.setAttribute('marker-end', head); if (word) word.style.opacity = ''; };
     return;
   }
   if (f.focus === null) return;
