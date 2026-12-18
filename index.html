@@ -146,11 +146,13 @@
   #dSay { font-size: 1.08rem; line-height: 1.4; margin: .3rem 0 .6rem; min-height: 3em; }
   #demoBox .bar { margin-bottom: 0; }
   #dSlide { flex: 1 1 8rem; min-width: 6rem; }
-  /* while the chart is being built the Run side is greyed; once it is built the palette is, and the Run side is pointed at */
-  body.demo:not(.built) #runSec, body.demo:not(.built) #testsBox, body.demo.built #palette { opacity: .32; filter: grayscale(1); transition: opacity .3s; }
-  body.demo.built #side { outline: 3px solid var(--sel); outline-offset: 3px; animation: demoPoint 1.6s ease-in-out 3; }
-  @keyframes demoPoint { 50% { box-shadow: 0 0 0 10px rgba(245,158,11,.3); } }
-  @media (prefers-reduced-motion: reduce) { body.demo.built #side { animation: none; } }
+  #dPhases { display: flex; gap: .35rem; align-items: center; margin: .35rem 0 .1rem; color: var(--muted); }
+  #dPhases button { border-radius: 999px; font-size: .85rem; padding: .12rem .75rem; }
+  #dPhases button.done { border-color: var(--ok); color: var(--ok); }
+  #dPhases button.now { background: var(--sel); border-color: var(--sel); font-weight: 600; }
+  /* the parts of the page that belong to a later (or finished) phase are greyed */
+  body.ph-build #runSec, body.ph-build #testsBox, body.ph-run #palette, body.ph-run #testsBox, body.ph-test #palette, body.ph-test #runSec { opacity: .32; filter: grayscale(1); transition: opacity .3s; }
+  #dSpeed { font: inherit; font-size: .9rem; }
   body.demo #undoBtn, body.demo #redoBtn, body.demo #editBtn, body.demo #delBtn, body.demo #resetBtn, body.demo #submitBtn, body.demo #mermaidBtn, body.demo #canvasCard .sep,
   body.demo details.help, body.demo #status, body.demo #howTo, body.demo #pickBar, body.demo #clearWrap { display: none !important; }
   body.demo .node, body.demo .handle { cursor: default; }
@@ -223,10 +225,14 @@
   <div class="card" id="summary" hidden></div>
   <div class="card" id="demoBox" hidden>
     <div class="dTop"><b id="dTitle"></b><span class="meta" id="dCount"></span></div>
+    <div id="dPhases" aria-label="Parts of the demo"><button data-ph="build">Build</button><span>›</span><button data-ph="run">Run</button><span>›</span><button data-ph="test">Test</button></div>
     <p id="dSay" aria-live="polite"></p>
     <div class="bar">
-      <button id="dPlay" class="primary" title="Build the chart one move at a time (space bar)">▶ Build</button>
-      <input type="range" id="dSlide" min="0" value="0" aria-label="Place in the build" title="Drag to any point in the build (or use the left and right arrow keys)">
+      <button id="dPrev" title="Back one move (left arrow key)" aria-label="Back one move">◀</button>
+      <button id="dPlay" class="primary" title="Play or pause (space bar)">▶ Play</button>
+      <button id="dNext" title="Forward one move (right arrow key)" aria-label="Forward one move">▶</button>
+      <input type="range" id="dSlide" min="0" value="0" aria-label="Place in the demo">
+      <select id="dSpeed" aria-label="Demo speed"><option value="1.6">Slow</option><option value="1" selected>Normal</option><option value="0.55">Fast</option></select>
       <button id="dTry" title="Open this prompt and build the chart yourself">Try it yourself</button>
     </div>
   </div>
@@ -320,7 +326,7 @@
 <script src="flow-core.js?v=3"></script>
 <script src="flow-pack.js?v=1"></script>
 <script src="flow-bank.js?v=1"></script>
-<script src="flow-demo.js?v=4"></script>
+<script src="flow-demo.js?v=3"></script>
 <script>
 (function () {
 'use strict';
@@ -547,7 +553,6 @@ function render() {
   }
   chrome();
   renderSide();
-  if (demo) demoGuide();
 }
 
 /* buttons, counter and the line under the canvas */
@@ -1272,57 +1277,57 @@ $('mermaidBtn').onclick = function () {
 };
 
 /* ================= the guided demo =================
-   #demo=1&b=<prompt> builds FLOWDEMO's chart for that prompt one move at a
-   time: the Build button plays it and the slider goes to any point. Once the
-   chart is built the Run side is handed to the person watching, who steps
-   through it and runs the tests for real. Nothing is saved.                 */
-var demo = false, DF = null, dAt = 0, dTimer = null, dPlaying = false;
-function demoBuilt() { return dAt === DF.length - 1; }
+   #demo=1&b=<prompt> plays FLOWDEMO's pictures for that prompt: the chart is
+   built one move at a time, stepped through, then tested. Each picture is set
+   up from scratch, so the slider can jump anywhere. Nothing is saved.        */
+var demo = false, DF = null, dAt = 0, dMax = 0, dTimer = null, dPlaying = false;
 function demoShow(i) {
-  var was = demoBuilt();
   dAt = clamp(i, 0, DF.length - 1);
-  var f = DF[dAt];
-  resetRun(); testRes = null; fromChart(f.chart);
+  var f = DF[dAt], c;
+  resetRun(); testRes = null; fromChart(f.chart); c = toChart();
   sel = f.focus !== null ? { type: 'node', id: S.nodes[f.focus].id } : f.edge ? { type: 'edge', from: S.nodes[f.edge.from].id, port: f.edge.port } : null;
-  document.body.classList.toggle('built', demoBuilt());
-  $('side').inert = !demoBuilt();           // the Run side opens when the chart is whole
+  if (f.run) {
+    run = FLOW.start(c, { interactive: true, inputs: f.run.inputs });
+    for (var k = 0; k < f.run.k; k++) run.step();
+    runIds = S.nodes.map(function (n) { return n.id; }); runSig = logicSig(); runCase = null;
+  }
+  if (f.tests || f.end) { testRes = PROMPT.tests.map(function (t) { return FLOW.runTest(c, t); }); testSig = logicSig(); }
   render();
-  $('dCount').textContent = demoBuilt() ? 'built' : 'move ' + (dAt + 1) + ' of ' + (DF.length - 1);
+  $('dSay').textContent = f.say;
+  $('dCount').textContent = (dAt + 1) + ' of ' + DF.length;
   $('dSlide').value = dAt;
-  var show = f.focus !== null ? f.focus : f.edge ? f.chart.edges.filter(function (e) { return e.from === f.edge.from && e.port === f.edge.port; })[0].to : null;
-  if (show !== null) reveal(S.nodes[show].id); else { scroller.scrollTop = 0; scroller.scrollLeft = 0; }
-  if (demoBuilt() && !was) { try { $('runSec').scrollIntoView({ block: 'nearest', behavior: 'smooth' }); } catch (e) {} }
+  $('dPrev').disabled = dAt === 0; $('dNext').disabled = dAt === DF.length - 1;
+  $('dTry').className = f.end ? 'primary' : '';
+  dMax = Math.max(dMax, dAt);
+  FLOWDEMO.phases.forEach(function (ph, n) {
+    var b = document.querySelector('#dPhases [data-ph="' + ph + '"]'), first = demoFirst(ph), now = f.phase === ph, done = FLOWDEMO.phases.indexOf(f.phase) > n;
+    document.body.classList.toggle('ph-' + ph, now);
+    b.className = now ? 'now' : done ? 'done' : '';
+    b.textContent = (done ? '\u2713 ' : (n + 1) + ' ') + ph.charAt(0).toUpperCase() + ph.slice(1);
+    b.disabled = first - 1 > dMax;            // a phase opens once the one before it has been seen to its end
+    b.title = b.disabled ? 'Opens when the ' + FLOWDEMO.phases[n - 1] + ' phase is finished' : 'Go to the start of this phase';
+  });
+  Array.prototype.forEach.call(document.querySelectorAll('.demoHit'), function (e) { e.classList.remove('demoHit'); });
+  var hit = !f.press ? null : f.press === 'step' ? $('stepBtn') : f.press === 'tests' ? $('testBtn') : document.querySelector('.pal[data-kind="' + f.press.slice(4) + '"]');
+  if (hit) hit.classList.add('demoHit');
+  var show = f.focus !== null ? f.focus : f.edge ? f.chart.edges.filter(function (e) { return e.from === f.edge.from && e.port === f.edge.port; })[0].to : f.run && run.at !== null ? run.at : null;
+  if (show !== null) reveal(S.nodes[show].id); else if (dAt === 0) { scroller.scrollTop = 0; scroller.scrollLeft = 0; }
   demoButtons();
 }
-/* the caption, and what is outlined. While building it comes from the move; after that it follows what the viewer does on the Run side. */
-function demoGuide() {
-  if (!DF) return;
-  var f = DF[dAt], say = f.say, hit = [];
-  if (!demoBuilt()) { if (f.press) hit = [document.querySelector('.pal[data-kind="' + f.press.slice(4) + '"]')]; }
-  else if (testRes) say = (testRes.every(function (r) { return r.pass; }) ? 'Every test passed. ' : '') + 'That is the whole loop: build, run, test. On an assignment, Submit\u2026 then makes a link to paste into Canvas. Now try it yourself.';
-  else if (!run) { say += ' Now you run it: press Step, at the right, to carry out one shape at a time.'; hit = [$('stepBtn')]; }
-  else if (run.status === 'waiting') { say = 'The Input is asking for a value for ' + run.want + '. Type a whole number, such as 7, and press Enter.'; hit = [$('askInput')]; }
-  else if (run.status === 'running') { say = 'Keep pressing Step. The green outline marks the shape that comes next, and Variables and Output show what has happened so far.'; hit = [$('stepBtn')]; }
-  else if (run.status === 'done') { say = 'The chart reached End. Press Run again and give a different number to see the other way out of the Decision. Then press Run tests.'; hit = [$('playBtn'), $('testBtn')]; }
-  else { say = 'The chart stopped: the message under Run says why. Press Reset and give it a whole number.'; hit = [$('stopBtn')]; }
-  $('dSay').textContent = say;
-  $('dTry').className = testRes ? 'primary' : '';
-  Array.prototype.forEach.call(document.querySelectorAll('.demoHit'), function (e) { e.classList.remove('demoHit'); });
-  hit.forEach(function (e) { if (e) e.classList.add('demoHit'); });
-}
-function demoButtons() { $('dPlay').textContent = dPlaying ? '\u23f8 Pause' : demoBuilt() ? '\u21ba Build again' : '\u25b6 Build'; }
+function demoFirst(ph) { for (var i = 0; i < DF.length; i++) if (DF[i].phase === ph) return i; return 0; }
+function demoButtons() { $('dPlay').textContent = dPlaying ? '\u23f8 Pause' : dAt === DF.length - 1 ? '\u21ba Play again' : '\u25b6 Play'; }
 function demoWait() {
   clearTimeout(dTimer);
   dTimer = setTimeout(function () {
     dTimer = null;
     if (!dPlaying) return;
     demoShow(dAt + 1);
-    if (demoBuilt()) demoPlay(false); else demoWait();
-  }, 900 + DF[dAt].say.length * 38);    // longer captions stay up longer
+    if (dAt >= DF.length - 1) demoPlay(false); else demoWait();
+  }, Math.round((1100 + DF[dAt].say.length * 48) * Number($('dSpeed').value)));    // longer captions stay up longer
 }
 function demoPlay(on) {
   dPlaying = on; clearTimeout(dTimer); dTimer = null;
-  if (on) { if (demoBuilt()) demoShow(0); demoWait(); }
+  if (on) { if (dAt >= DF.length - 1) demoShow(0); demoWait(); }
   demoButtons();
 }
 function openDemo() {
@@ -1333,14 +1338,18 @@ function openDemo() {
   $('demoBox').hidden = false;
   $('dTitle').textContent = 'Demo: building a chart for \u201c' + PROMPT.title + '\u201d';
   $('dSlide').max = DF.length - 1;
-  $('palette').inert = true;                // the demo adds the shapes; the viewer only watches that part
+  $('palette').inert = true; $('side').inert = true;      // the demo presses the buttons; the viewer only watches
+  $('dPrev').onclick = function () { demoPlay(false); demoShow(dAt - 1); };
+  $('dNext').onclick = function () { demoPlay(false); demoShow(dAt + 1); };
   $('dPlay').onclick = function () { demoPlay(!dPlaying); };
   $('dSlide').oninput = function () { demoPlay(false); demoShow(Number($('dSlide').value)); };
+  Array.prototype.forEach.call(document.querySelectorAll('#dPhases button'), function (b) { b.onclick = function () { demoPlay(false); demoShow(demoFirst(b.dataset.ph)); }; });
+  $('dSpeed').onchange = function () { if (dPlaying) demoWait(); };
   $('dTry').onclick = function () { location.hash = 'v=1&b=' + Q.b; };      // the hashchange reloads the page
   document.addEventListener('keydown', function (ev) {
     var tag = (ev.target.tagName || '').toLowerCase();
     if (tag === 'input' || tag === 'select' || tag === 'button' || ev.metaKey || ev.ctrlKey || ev.altKey) return;
-    if (ev.key === 'ArrowLeft') { demoPlay(false); demoShow(dAt - 1); } else if (ev.key === 'ArrowRight') { demoPlay(false); demoShow(dAt + 1); } else if (ev.key === ' ') $('dPlay').click(); else return;
+    if (ev.key === 'ArrowLeft') $('dPrev').click(); else if (ev.key === 'ArrowRight') $('dNext').click(); else if (ev.key === ' ') $('dPlay').click(); else return;
     ev.preventDefault();
   });
   demoShow(0);

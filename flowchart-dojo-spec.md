@@ -433,26 +433,28 @@ COPY AS MERMAID (as built)
 
 DEMO PLAYBACK (as built)
 ------------------------
-- A demo link, #demo=1&b=evenodd, shows a correct chart for the built-in
-  prompt "Even or odd" being built. The main page links to it ("Watch a
-  demo", opened in a new tab).
+- A demo link, #demo=1&b=evenodd, plays a guided build of a correct chart
+  for the built-in prompt "Even or odd". The main page links to it
+  ("Watch a demo", opened in a new tab).
 - Nothing is recorded from a person and the link carries no chart. The
   moves and their captions are written in flow-demo.js; the page rebuilds
-  each picture from them.
-- Build: a Build button plays the 19 moves (move End, add a shape, type
-  in it, draw an arrow), each with a caption, and a slider goes to any
-  point in the build. The palette shape each move uses is outlined. It
-  starts by itself after a moment; longer captions stay up longer. Left
-  and right arrow keys step, the space bar plays and pauses.
-- Run: while the chart is being built the Run, Variables, Output and
-  Tests panels are greyed and cannot be used. When the build is finished
-  they open, the panel is outlined, and the caption tells the viewer to
-  press Step. From there the viewer runs the chart for real (typing the
-  input value, stepping, running the tests) and the caption follows what
-  they do. The demo does not run the chart for them.
+  each picture from them, so the slider can jump to any point.
+- 36 pictures: the chart is built one move at a time (move End, add a
+  shape, type in it, draw an arrow), then stepped through twice (with 7
+  and with 4, to show both ways out of the Decision), then the tests are
+  run. The palette shape or button each move uses is outlined.
+- Three phases, shown as steps above the caption: Build, Run, Test. The
+  parts of the page a phase does not use are greyed (Run, Variables,
+  Output and Tests during Build; the palette during Run and Test). A
+  phase's step is greyed and cannot be clicked until the phase before it
+  has been seen to its end; after that, clicking it jumps to its start.
+  The slider is not held back.
 - The demo chart has a Process (r <- n mod 2) so that every kind of shape
   appears.
-- The chart cannot be changed during a demo and nothing is saved. "Try it
+- Controls: play/pause, back, forward, slider, speed; left and right arrow
+  keys and the space bar. It starts playing by itself after a moment.
+  Longer captions stay up longer.
+- Nothing can be changed during a demo and nothing is saved. "Try it
   yourself" opens the same prompt for editing (with the chart already
   saved for it in that browser, if there is one).
 - Only "Even or odd" has a demo, because a demo shows a full correct
