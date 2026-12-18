@@ -772,12 +772,25 @@ var HINT = {
   input: 'The <b>variable</b> to read a value into, such as <code>n</code>. For several, use commas: <code>a, b</code>.',
   output: 'What to write: a variable, text in quotes, or a calculation, such as <code>total</code> or <code>"Sum:", a + b</code>.',
   process: 'One per line: a variable, an arrow, then its new value, such as <code>total \u2190 total + n</code>. Type <code>&lt;-</code> or <code>=</code> for the arrow.',
+  start: 'Every run begins at <b>Start</b> and follows the arrows, one shape at a time. Start has one arrow out, to the first step.<small>Start holds no text. Click anywhere to close this.</small>',
+  end: 'A run is finished when it reaches <b>End</b>. Every path through the chart must lead here: a run that never arrives has either crashed or is going round forever.<small>End holds no text. Click anywhere to close this.</small>',
   decision: 'A yes/no question, such as <code>n mod 2 = 0</code> or <code>a &gt;= b</code>. Combine with <code>and</code>, <code>or</code>, <code>not</code>.'
 };
+function placeHint(html, cx, top, width) {
+  var hint = $('edHint');
+  hint.innerHTML = html; hint.style.width = width + 'px';
+  hint.style.left = Math.max(2, cx - width / 2) + 'px'; hint.style.top = top + 'px';
+  hint.hidden = false;
+}
 function openEditor(id) {
   var n = byId(id);
-  if (!n || n.kind === 'start' || n.kind === 'end') return;
+  if (!n) return;
   closeEditor(true);
+  if (n.kind === 'start' || n.kind === 'end') {        // nothing to type: just say what the shape is for, until the next click or key
+    sel = { type: 'node', id: id }; render();
+    placeHint(HINT[n.kind], n.x * CELL, n.y * CELL + geom(n).h / 2 + 8, 290);
+    return;
+  }
   sel = { type: 'node', id: id }; render();
   var g = geom(n), w = Math.max(g.w, 200), h = Math.max(g.h, n.kind === 'process' ? 78 : 44);
   editing = id;
@@ -785,11 +798,8 @@ function openEditor(id) {
   editor.placeholder = PLACEHOLDER[n.kind];
   editor.style.width = w + 'px'; editor.style.height = h + 'px';
   editor.style.left = Math.max(2, n.x * CELL - w / 2) + 'px'; editor.style.top = Math.max(2, n.y * CELL - h / 2) + 'px';
-  var hint = $('edHint'), hw = Math.max(w, 270);
-  hint.innerHTML = HINT[n.kind] + '<small>' + (n.kind === 'process' ? 'Enter starts a new line. Click away when done, or press Esc to cancel.' : 'Press Enter when done, or Esc to cancel.') + '</small>';
-  hint.style.width = hw + 'px';
-  hint.style.left = Math.max(2, n.x * CELL - hw / 2) + 'px'; hint.style.top = (Math.max(2, n.y * CELL - h / 2) + h + 6) + 'px';
-  hint.hidden = false;
+  placeHint(HINT[n.kind] + '<small>' + (n.kind === 'process' ? 'Enter starts a new line. Click away when done, or press Esc to cancel.' : 'Press Enter when done, or Esc to cancel.') + '</small>',
+    n.x * CELL, Math.max(2, n.y * CELL - h / 2) + h + 6, Math.max(w, 270));
   editor.hidden = false; editor.focus(); editor.select();
 }
 function closeEditor(keep) {
@@ -809,6 +819,9 @@ editor.addEventListener('keydown', function (ev) {
   ev.stopPropagation();
 });
 editor.addEventListener('blur', function () { closeEditor(true); });
+/* the Start / End hint has no text box to close it: the next press or key does */
+document.addEventListener('pointerdown', function () { if (editing === null) $('edHint').hidden = true; }, true);
+document.addEventListener('keydown', function () { if (editing === null) $('edHint').hidden = true; }, true);
 
 /* ================= mouse and touch on the canvas ================= */
 function pt(ev) { var r = svg.getBoundingClientRect(); return { x: ev.clientX - r.left, y: ev.clientY - r.top }; }

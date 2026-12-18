@@ -55,6 +55,8 @@ EDITING
 - Double-click (or double-tap) a node to edit its text.
   While the text box is open, a hint under it says what that kind of
   shape accepts, with an example, and how to finish (as built).
+  Start and End hold no text; double-clicking one shows a hint saying
+  that every run begins at Start and must reach End (as built).
 - Select a node or arrow and press Delete, or use an on-screen delete
   button, to remove it. Deleting a node removes its arrows.
 - Undo and redo within the session.
