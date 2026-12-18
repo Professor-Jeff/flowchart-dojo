@@ -429,6 +429,30 @@ COPY AS MERMAID (as built)
   Mermaid entity codes, and line breaks as <br/>.
 
 
+DEMO PLAYBACK (as built)
+------------------------
+- A demo link, #demo=1&b=evenodd, plays a guided build of a correct chart
+  for the built-in prompt "Even or odd". The main page links to it
+  ("Watch a demo", opened in a new tab).
+- Nothing is recorded from a person and the link carries no chart. The
+  moves and their captions are written in flow-demo.js; the page rebuilds
+  each picture from them, so the slider can jump to any point.
+- 36 pictures: the chart is built one move at a time (move End, add a
+  shape, type in it, draw an arrow), then stepped through twice (with 7
+  and with 4, to show both ways out of the Decision), then the tests are
+  run. The palette shape or button each move uses is outlined.
+- The demo chart has a Process (r <- n mod 2) so that every kind of shape
+  appears.
+- Controls: play/pause, back, forward, slider, speed; left and right arrow
+  keys and the space bar. It starts playing by itself after a moment.
+  Longer captions stay up longer.
+- Nothing can be changed during a demo and nothing is saved. "Try it
+  yourself" opens the same prompt for editing (with the chart already
+  saved for it in that browser, if there is one).
+- Only "Even or odd" has a demo, because a demo shows a full correct
+  answer. demo=1 with any other prompt just opens that prompt.
+
+
 BUILD ORDER
 -----------
   1. Notation parser and runner, with tests, no interface.
@@ -440,7 +464,7 @@ BUILD ORDER
   7. Authoring panel for assignment links.
   8. Copy as Mermaid.
 
-All eight steps are built.
+All eight steps are built. Demo playback was added afterwards.
 
 
 RESOLVED QUESTIONS

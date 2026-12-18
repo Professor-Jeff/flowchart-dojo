@@ -140,6 +140,17 @@
   body.ro .work { grid-template-columns: minmax(0, 1fr) 17.5rem; }
   @media (max-width: 1080px) { body.ro .work { grid-template-columns: minmax(0, 1fr); } }
   body.ro .node { cursor: default; }
+  /* the guided demo: the page plays itself, nothing can be changed */
+  #demoBox { position: sticky; top: .4rem; z-index: 6; margin-bottom: 1rem; border-left: 5px solid var(--sel); box-shadow: 0 2px 10px rgba(0,0,0,.1); }
+  #demoBox .dTop { display: flex; gap: .6rem; align-items: baseline; flex-wrap: wrap; }
+  #dSay { font-size: 1.08rem; line-height: 1.4; margin: .3rem 0 .6rem; min-height: 3em; }
+  #demoBox .bar { margin-bottom: 0; }
+  #dSlide { flex: 1 1 8rem; min-width: 6rem; }
+  #dSpeed { font: inherit; font-size: .9rem; }
+  body.demo #undoBtn, body.demo #redoBtn, body.demo #editBtn, body.demo #delBtn, body.demo #resetBtn, body.demo #submitBtn, body.demo #mermaidBtn, body.demo #canvasCard .sep,
+  body.demo details.help, body.demo #status, body.demo #howTo, body.demo #pickBar, body.demo #clearWrap { display: none !important; }
+  body.demo .node, body.demo .handle { cursor: default; }
+  .demoHit, button.demoHit:disabled { outline: 3px solid var(--sel); outline-offset: 2px; box-shadow: 0 0 0 6px rgba(245,158,11,.25); opacity: 1; }
   /* instructor: making an assignment */
   #author { margin-bottom: 1rem; border-left: 5px solid #7c3aed; }
   #author > summary { cursor: pointer; font-weight: 600; }
@@ -177,7 +188,7 @@
     <h2 id="pTitle"></h2>
     <p class="prompt" id="pText"></p>
   </div>
-  <p class="meta" id="howTo"><b>Drag</b> a shape onto the canvas (or click it), <b>double-click</b> a shape to type in it, and <b>drag from a dot</b> on a shape to another shape to draw an arrow. Then <b>Step</b> through it, and <b>Run tests</b>.</p>
+  <p class="meta" id="howTo"><b>Drag</b> a shape onto the canvas (or click it), <b>double-click</b> a shape to type in it, and <b>drag from a dot</b> on a shape to another shape to draw an arrow. Then <b>Step</b> through it, and <b>Run tests</b>. New here? <a href="#demo=1&amp;b=evenodd" target="_blank" rel="noopener" id="demoLink">Watch a demo</a>.</p>
 </header>
 
 <div class="wrap">
@@ -206,6 +217,18 @@
     <div class="row load"><input type="text" id="aLoad" placeholder="Paste an existing assignment link here to edit it" autocomplete="off"><button id="aLoadBtn">Load</button></div>
   </details>
   <div class="card" id="summary" hidden></div>
+  <div class="card" id="demoBox" hidden>
+    <div class="dTop"><b id="dTitle"></b><span class="meta" id="dCount"></span></div>
+    <p id="dSay" aria-live="polite"></p>
+    <div class="bar">
+      <button id="dPrev" title="Back one move (left arrow key)" aria-label="Back one move">◀</button>
+      <button id="dPlay" class="primary" title="Play or pause (space bar)">▶ Play</button>
+      <button id="dNext" title="Forward one move (right arrow key)" aria-label="Forward one move">▶</button>
+      <input type="range" id="dSlide" min="0" value="0" aria-label="Place in the demo">
+      <select id="dSpeed" aria-label="Demo speed"><option value="1.6">Slow</option><option value="1" selected>Normal</option><option value="0.55">Fast</option></select>
+      <button id="dTry" title="Open this prompt and build the chart yourself">Try it yourself</button>
+    </div>
+  </div>
   <div class="work">
     <aside class="card" id="palette">
       <h2>Shapes</h2>
@@ -294,6 +317,7 @@
 <script src="flow-core.js?v=2"></script>
 <script src="flow-pack.js?v=1"></script>
 <script src="flow-bank.js?v=1"></script>
+<script src="flow-demo.js?v=1"></script>
 <script>
 (function () {
 'use strict';
@@ -1026,8 +1050,8 @@ function span(ms) {
 }
 function renderSummary() {
   var box = $('summary');
-  box.hidden = !readOnly;
-  if (!readOnly) return;
+  box.hidden = !readOnly || demo;
+  if (!readOnly || demo) return;
   box.textContent = ''; box.className = 'card' + (sealBad || chartBad ? ' bad' : '');
   function add(parent, tag, text, cls) { var e = document.createElement(tag); if (text !== undefined) e.textContent = text; if (cls) e.className = cls; parent.appendChild(e); return e; }
   if (chartBad) { add(box, 'div', 'This link is damaged: the chart in it could not be read. Ask for the link to be copied again.', 'fb bad'); return; }
@@ -1243,8 +1267,78 @@ $('mermaidBtn').onclick = function () {
   if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(text).then(function () { done(true); }, oldWay); else oldWay();
 };
 
+/* ================= the guided demo =================
+   #demo=1&b=<prompt> plays FLOWDEMO's pictures for that prompt: the chart is
+   built one move at a time, stepped through, then tested. Each picture is set
+   up from scratch, so the slider can jump anywhere. Nothing is saved.        */
+var demo = false, DF = null, dAt = 0, dTimer = null, dPlaying = false;
+function demoShow(i) {
+  dAt = clamp(i, 0, DF.length - 1);
+  var f = DF[dAt], c;
+  resetRun(); testRes = null; fromChart(f.chart); c = toChart();
+  sel = f.focus !== null ? { type: 'node', id: S.nodes[f.focus].id } : f.edge ? { type: 'edge', from: S.nodes[f.edge.from].id, port: f.edge.port } : null;
+  if (f.run) {
+    run = FLOW.start(c, { interactive: true, inputs: f.run.inputs });
+    for (var k = 0; k < f.run.k; k++) run.step();
+    runIds = S.nodes.map(function (n) { return n.id; }); runSig = logicSig(); runCase = null;
+  }
+  if (f.tests || f.end) { testRes = PROMPT.tests.map(function (t) { return FLOW.runTest(c, t); }); testSig = logicSig(); }
+  render();
+  $('dSay').textContent = f.say;
+  $('dCount').textContent = (dAt + 1) + ' of ' + DF.length;
+  $('dSlide').value = dAt;
+  $('dPrev').disabled = dAt === 0; $('dNext').disabled = dAt === DF.length - 1;
+  $('dTry').className = f.end ? 'primary' : '';
+  Array.prototype.forEach.call(document.querySelectorAll('.demoHit'), function (e) { e.classList.remove('demoHit'); });
+  var hit = !f.press ? null : f.press === 'step' ? $('stepBtn') : f.press === 'tests' ? $('testBtn') : document.querySelector('.pal[data-kind="' + f.press.slice(4) + '"]');
+  if (hit) hit.classList.add('demoHit');
+  var show = f.focus !== null ? f.focus : f.edge ? f.chart.edges.filter(function (e) { return e.from === f.edge.from && e.port === f.edge.port; })[0].to : f.run && run.at !== null ? run.at : null;
+  if (show !== null) reveal(S.nodes[show].id); else if (dAt === 0) { scroller.scrollTop = 0; scroller.scrollLeft = 0; }
+  demoButtons();
+}
+function demoButtons() { $('dPlay').textContent = dPlaying ? '\u23f8 Pause' : dAt === DF.length - 1 ? '\u21ba Play again' : '\u25b6 Play'; }
+function demoWait() {
+  clearTimeout(dTimer);
+  dTimer = setTimeout(function () {
+    dTimer = null;
+    if (!dPlaying) return;
+    demoShow(dAt + 1);
+    if (dAt >= DF.length - 1) demoPlay(false); else demoWait();
+  }, Math.round((1100 + DF[dAt].say.length * 48) * Number($('dSpeed').value)));    // longer captions stay up longer
+}
+function demoPlay(on) {
+  dPlaying = on; clearTimeout(dTimer); dTimer = null;
+  if (on) { if (dAt >= DF.length - 1) demoShow(0); demoWait(); }
+  demoButtons();
+}
+function openDemo() {
+  demo = true; readOnly = true; document.body.classList.add('demo');
+  PROMPT = FLOWBANK.get(Q.b, FLOWDEMO.seed); DF = FLOWDEMO.frames(Q.b);
+  document.title = 'Flow Chart Dojo demo';
+  showPrompt();
+  $('demoBox').hidden = false;
+  $('dTitle').textContent = 'Demo: building a chart for \u201c' + PROMPT.title + '\u201d';
+  $('dSlide').max = DF.length - 1;
+  $('palette').inert = true; $('side').inert = true;      // the demo presses the buttons; the viewer only watches
+  $('dPrev').onclick = function () { demoPlay(false); demoShow(dAt - 1); };
+  $('dNext').onclick = function () { demoPlay(false); demoShow(dAt + 1); };
+  $('dPlay').onclick = function () { demoPlay(!dPlaying); };
+  $('dSlide').oninput = function () { demoPlay(false); demoShow(Number($('dSlide').value)); };
+  $('dSpeed').onchange = function () { if (dPlaying) demoWait(); };
+  $('dTry').onclick = function () { location.hash = 'v=1&b=' + Q.b; };      // the hashchange reloads the page
+  document.addEventListener('keydown', function (ev) {
+    var tag = (ev.target.tagName || '').toLowerCase();
+    if (tag === 'input' || tag === 'select' || tag === 'button' || ev.metaKey || ev.ctrlKey || ev.altKey) return;
+    if (ev.key === 'ArrowLeft') $('dPrev').click(); else if (ev.key === 'ArrowRight') $('dNext').click(); else if (ev.key === ' ') $('dPlay').click(); else return;
+    ev.preventDefault();
+  });
+  demoShow(0);
+  setTimeout(function () { if (!dPlaying && dAt === 0) demoPlay(true); }, 1500);     // starts by itself, unless the viewer already took over
+}
+
 /* ================= start ================= */
 (function () {
+  if (Q.demo === '1' && !Q.q && Q.p !== '1' && FLOWDEMO.has(Q.b || '')) { openDemo(); return; }
   var ready = Promise.resolve();
   if (Q.q) ready = FLOWPACK.unpackPrompt(Q.q).then(function (p) { PROMPT = p; workKey = keyFor(Q); }, function () { linkBad = true; });
   else setPrompt();
