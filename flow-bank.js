@@ -85,6 +85,15 @@ var BANK = [
     answer: function (v) { return [Math.max(v[0], v[1], v[2])]; }
   },
   {
+    id: 'grade', title: 'Letter grade',
+    text: 'Read a score. If it is below 0 or above 100, output Invalid. Otherwise output its letter grade: A for 90 and up, B for 80 and up, C for 70 and up, D for 60 and up, and F for anything lower.',
+    cases: function (t) {
+      var edge = [90, 80, 70, 60][t.int(0, 3)], under = [90, 80, 70, 60][t.int(0, 3)] - 1;
+      return t.shuffle([[100], [edge], [under], [t.int(61, 99)], [t.int(1, 59)], [0], [t.int(101, 150)], [-t.int(1, 20)]]);
+    },
+    answer: function (v) { var s = v[0]; return [s < 0 || s > 100 ? 'Invalid' : s >= 90 ? 'A' : s >= 80 ? 'B' : s >= 70 ? 'C' : s >= 60 ? 'D' : 'F']; }
+  },
+  {
     id: 'sum', title: 'Sum of 1 to N',
     text: 'Read a whole number N. Output the sum 1 + 2 + ... + N. If N is zero or negative, output 0.',
     cases: function (t) { return [[t.int(3, 12)], [t.int(20, 60)], [1], [0], [-t.int(1, 9)]]; },

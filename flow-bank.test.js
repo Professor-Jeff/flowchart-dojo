@@ -24,6 +24,7 @@ var CORRECT = {
   avg3: line([['input', 'a, b, c'], ['output', '(a + b + c) / 3']]),
   evenodd: SAMPLES.typical['Even or odd']().chart,
   max3: SAMPLES.typical['Largest of three']().chart,
+  grade: SAMPLES.typical['Letter grade']().chart,
   sum: SAMPLES.typical['Sum of 1 to N']().chart,
   count: SAMPLES.typical['Countdown']().chart,
   mean: SAMPLES.typical['Average until -1']().chart
@@ -34,6 +35,7 @@ var WRONG = {
   avg3: line([['input', 'a, b, c'], ['output', 'a + b + c / 3']]),
   evenodd: (function () { var c = SAMPLES.typical['Even or odd']().chart; c.nodes[2].text = 'n mod 2 = 1'; return c; })(),
   max3: (function () { var c = SAMPLES.typical['Largest of three']().chart; c.nodes[2].text = 'a >= b'; return c; })(),          // forgets to compare a with c
+  grade: (function () { var c = SAMPLES.typical['Letter grade']().chart; c.nodes[2].text = 'score < 0'; return c; })(),                  // forgets the upper limit
   sum: (function () { var c = SAMPLES.typical['Sum of 1 to N']().chart; c.nodes[3].text = 'i < n'; return c; })(),               // off by one
   count: (function () { var c = SAMPLES.typical['Countdown']().chart; c.nodes[2].text = 'n >= 0'; return c; })(),                // counts down to 0
   mean: (function () { var c = SAMPLES.typical['Average until -1']().chart; c.nodes[5].text = 'count < 0'; return c; })()                    // the check for "none" never fires

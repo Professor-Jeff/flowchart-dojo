@@ -16,6 +16,9 @@ test('there is a demo for Even or odd, and only for prompts in the bank', functi
   assert.ok(!DEMO.has('constructor') && !DEMO.has('nope'));
   assert.strictEqual(DEMO.frames('nope'), null);
   DEMO.list.forEach(function (id) { assert.ok(BANK.has(id), id); });
+  assert.deepStrictEqual(DEMO.list, ['evenodd', 'grade', 'sum']);
+  DEMO.list.forEach(function (id) { assert.ok(DEMO.label(id).length > 5, id); });
+  assert.strictEqual(DEMO.label('nope'), '');
   assert.ok(BANK.isSeed(DEMO.seed));
 });
 
@@ -94,6 +97,28 @@ test('evenodd: uses every kind of shape and shows both ways out of the Decision'
   assert.ok(/The demo gives 7\. Variables now shows n = 7\./.test(says), says);
   assert.ok(/r ← n mod 2 gives r = 1\./.test(says));
   assert.ok(/Output: writes odd\./.test(says) && /Output: writes even\./.test(says));
+});
+
+test('grade: a chain of five Decisions, with the range check first, and both runs shown', function () {
+  var F = DEMO.frames('grade'), last = F[F.length - 1].chart, says = F.map(function (f) { return f.say; }).join('\n');
+  assert.deepStrictEqual(last.nodes.filter(function (n) { return n.kind === 'decision'; }).map(function (n) { return n.text; }),
+    ['score < 0 or score > 100', 'score >= 90', 'score >= 80', 'score >= 70', 'score >= 60']);
+  assert.strictEqual(last.nodes.filter(function (n) { return n.kind === 'output'; }).length, 6);
+  assert.ok(/Output: writes B\./.test(says) && /Output: writes Invalid\./.test(says), says);
+  ['95', '90', '89', '60', '59', '0', '100'].forEach(function (v, i) { assert.deepStrictEqual(FLOW.finish(FLOW.start(last, { inputs: [v] })).out, [['A', 'A', 'B', 'D', 'F', 'F', 'A'][i]], v); });
+  ['101', '-1'].forEach(function (v) { assert.deepStrictEqual(FLOW.finish(FLOW.start(last, { inputs: [v] })).out, ['Invalid']); });
+});
+
+test('sum: the loop goes back to its Decision, and the runs show it going round and being skipped', function () {
+  var F = DEMO.frames('sum'), last = F[F.length - 1].chart, d = last.nodes.map(function (n) { return n.kind; }).indexOf('decision');
+  var body = last.edges.filter(function (e) { return e.from === d && e.port === 0; })[0].to;
+  assert.ok(last.edges.some(function (e) { return e.from === body && e.to === d; }), 'the body leads back to the Decision');
+  var runs = F.filter(function (f) { return f.run && f.run.k === 0; });
+  assert.strictEqual(runs.length, 2);
+  var says = F.map(function (f) { return f.say; }).join('\n');
+  assert.strictEqual((says.match(/takes the yes arrow/g) || []).length, 3);        // three passes with 3, none with 0
+  assert.ok(/Output: writes 6\./.test(says) && /Output: writes 0\./.test(says), says);
+  assert.ok(/gives total = 6, i = 4\./.test(says), says);
 });
 
 console.log(passed + ' passed, ' + failed + ' failed');

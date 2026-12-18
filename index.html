@@ -157,6 +157,9 @@
   #dSay { font-size: 1.08rem; line-height: 1.4; margin: .3rem 0 .6rem; min-height: 3em; }
   #demoBox .bar { margin-bottom: 0; }
   #dSlide { flex: 1 1 8rem; min-width: 6rem; }
+  #dPick { font: inherit; font-weight: 600; max-width: 100%; }
+  #dHand { position: fixed; left: 0; top: 0; width: 0; height: 0; z-index: 30; pointer-events: none; }
+  #dHand svg { position: absolute; left: -9px; top: -3px; width: 27px; height: 31px; transform-origin: 9px 3px; opacity: .93; filter: drop-shadow(0 2px 3px rgba(0,0,0,.4)); }
   .dGhost { position: fixed; z-index: 20; pointer-events: none; overflow: visible; filter: drop-shadow(0 8px 10px rgba(0,0,0,.28)); }
   .dGhost .handle { display: none; }
   .split { position: relative; display: inline-flex; }
@@ -243,8 +246,9 @@
     <div class="row load"><input type="text" id="aLoad" placeholder="Paste an existing assignment link here to edit it" autocomplete="off"><button id="aLoadBtn">Load</button></div>
   </details>
   <div class="card" id="summary" hidden></div>
+  <div id="dHand" hidden aria-hidden="true"><svg viewBox="0 0 24 28"><path d="M9 2.200c1.300 0 2.300 1 2.300 2.300v7.100l6.300 1.200c1.600.300 2.800 1.700 2.800 3.300v3.400c0 3.700-3 6.700-6.700 6.700h-1.900c-2 0-3.900-.900-5.200-2.500l-4.300-5.500c-.700-.900-.600-2.200.300-2.900.900-.800 2.200-.700 3 .100l1.100 1.200V4.500c0-1.300 1-2.300 2.300-2.300z" fill="#fff" stroke="#1f2328" stroke-width="1.500" stroke-linejoin="round"/></svg></div>
   <div class="card" id="demoBox" hidden>
-    <div class="dTop"><b id="dTitle"></b><span class="meta" id="dCount"></span></div>
+    <div class="dTop"><label for="dPick"><b>Demo</b></label><select id="dPick" title="Choose another demo"></select><span class="meta" id="dCount"></span></div>
     <div id="dPhases" aria-label="Parts of the demo"><button data-ph="build">Build</button><span>›</span><button data-ph="run">Run</button><span>›</span><button data-ph="test">Test</button></div>
     <p id="dSay" aria-live="polite"></p>
     <div class="bar">
@@ -358,8 +362,8 @@
 <script src="dojo-core.js?v=1"></script>
 <script src="flow-core.js?v=4"></script>
 <script src="flow-pack.js?v=2"></script>
-<script src="flow-bank.js?v=1"></script>
-<script src="flow-demo.js?v=3"></script>
+<script src="flow-bank.js?v=2"></script>
+<script src="flow-demo.js?v=5"></script>
 <script>
 (function () {
 'use strict';
@@ -1141,6 +1145,7 @@ function showPrompt() {
     return;
   }
   $('pickBar').hidden = !!Q.q;
+  $('demoLink').setAttribute('href', '#demo=1&b=' + (Q.b && FLOWDEMO.has(Q.b) ? Q.b : FLOWDEMO.list[0]));      // the demo for this prompt, when it has one
   $('promptSel').value = PROMPT && Q.b ? Q.b : '';
   $('newValsBtn').hidden = !(PROMPT && Q.b);
   $('pTitle').textContent = PROMPT ? PROMPT.title : 'Free drawing';
@@ -1505,44 +1510,106 @@ function demoShow(i) {
   demoMotion(dAt === cameFrom + 1 ? DF[cameFrom] : null, f);       // only when going forward one move
   demoButtons();
 }
-/* a little motion for the build: a new shape flies in from the palette, as if
-   dragged, a moved shape slides to its new place, and a new arrow draws itself. The chart itself is
-   already in its final state; only the picture moves.                       */
-var dGhost = null;
-function demoMotion(prev, f) {
+/* Motion for the demo, led by a ghost hand: it travels to where the next action
+   happens, then carries it out. A new shape is dragged in from the palette, a
+   moved shape is dragged to its new place, a new arrow is drawn from the dot,
+   typed words appear when the hand arrives, and buttons are pressed. The chart
+   is already in its final state when this runs; only the picture moves.
+   prev: the picture before this one, or null when this one was jumped to (then
+   nothing moves and the hand just rests where the move ended).              */
+var dGhost = null, dSeq = 0, handAnim = null;
+function stillOnly() { return !!(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches); }
+function centre(elm) { var r = elm.getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; }
+function onLine(line, at) { var p = line.getPointAtLength(at), m = line.getScreenCTM(); return { x: m.a * p.x + m.c * p.y + m.e, y: m.b * p.x + m.d * p.y + m.f }; }
+function handPut(p) {
+  var h = $('dHand');
+  if (handAnim) { var a = handAnim; handAnim = null; a.cancel(); }
+  h.style.transform = 'translate(' + p.x + 'px,' + p.y + 'px)'; h.hidden = false;
+}
+/* glide from wherever the hand is now; the promise settles when it arrives, or when something else moves it */
+function handTo(p, ms, easing) {
+  return new Promise(function (done) {
+    var h = $('dHand');
+    if (h.hidden) handPut(centre($('dPlay')));                // its first trip starts from the Play button
+    var r = h.getBoundingClientRect(), to = 'translate(' + p.x + 'px,' + p.y + 'px)';
+    if (handAnim) { var old = handAnim; handAnim = null; old.cancel(); }
+    h.style.transform = to;
+    var a = handAnim = h.animate([{ transform: 'translate(' + r.left + 'px,' + r.top + 'px)' }, { transform: to }], { duration: ms, easing: easing || 'ease-in-out' });
+    a.onfinish = a.oncancel = function () { if (handAnim === a) handAnim = null; done(); };
+  });
+}
+function handTap() { var v = $('dHand').firstElementChild; if (v.animate) v.animate([{ transform: 'scale(1)' }, { transform: 'scale(.76)' }, { transform: 'scale(1)' }], { duration: 240 }); }
+async function demoMotion(prev, f) {
+  var my = ++dSeq, hand = $('dHand');
+  function live() { return my === dSeq && demo; }          // false once a later picture has been shown
   if (dGhost) { dGhost.remove(); dGhost = null; }
-  if (!prev || (window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches)) return;
-  if (f.edge) {             // a new arrow draws itself from the dot to the shape it points at; its head appears when it arrives
-    var hitLine = svg.querySelector('.edgehit[data-edge="' + S.nodes[f.edge.from].id + ':' + f.edge.port + '"]'), line = hitLine && hitLine.previousSibling;
-    if (!line || !line.animate || !line.getTotalLength) return;
-    var len = line.getTotalLength(), head = line.getAttribute('marker-end'), word = svg.querySelector('.elabel[data-edge="' + hitLine.getAttribute('data-edge') + '"]');
-    line.removeAttribute('marker-end'); if (word) word.style.opacity = '0';      // the yes/no word waits for the arrow too
-    var d = line.animate([{ strokeDasharray: len + ' ' + len, strokeDashoffset: len }, { strokeDasharray: len + ' ' + len, strokeDashoffset: 0 }],
-      { duration: Math.max(280, Math.round(700 * Number($('dSpeed').value))), easing: 'ease-in-out' });
-    d.onfinish = d.oncancel = function () { line.setAttribute('marker-end', head); if (word) word.style.opacity = ''; };
+  if (stillOnly() || !hand.animate) { hand.hidden = true; return; }
+  var sp = Number($('dSpeed').value), lead = Math.max(180, Math.round(420 * sp)), dur = Math.max(280, Math.round(700 * sp)), ease = 'cubic-bezier(.3,.1,.2,1)';
+  var btn = f.press === 'step' ? $('stepBtn') : f.press === 'tests' ? $('testBtn') : f.end ? $('dTry') : null;
+  var g = f.focus !== null ? svg.querySelector('g.node[data-node="' + S.nodes[f.focus].id + '"]') : null;
+  var hitLine = f.edge ? svg.querySelector('.edgehit[data-edge="' + S.nodes[f.edge.from].id + ':' + f.edge.port + '"]') : null, line = hitLine && hitLine.previousSibling;
+  if (!prev) {
+    var rest = line ? onLine(line, line.getTotalLength()) : g ? centre(g.querySelector('.shape')) : btn ? centre(btn) : null;
+    if (rest) handPut(rest);
     return;
   }
-  if (f.focus === null) return;
-  var g = svg.querySelector('g.node[data-node="' + S.nodes[f.focus].id + '"]');
-  if (!g || !g.animate) return;
-  var n = f.chart.nodes[f.focus], was = prev.chart.nodes[f.focus];
-  var opts = { duration: Math.max(280, Math.round(700 * Number($('dSpeed').value))), easing: 'cubic-bezier(.3,.1,.2,1)' };
-  if (was) {
-    if (was.x !== n.x || was.y !== n.y) g.animate([{ transform: 'translate(' + was.x * CELL + 'px,' + was.y * CELL + 'px)' }, { transform: 'translate(' + n.x * CELL + 'px,' + n.y * CELL + 'px)' }], opts);
-    return;                   // otherwise the move was typing: nothing to slide
+  if (btn) { await handTo(centre(btn), lead); if (live()) handTap(); return; }
+  if (line) {             // the hand goes to the dot, then draws the arrow; its head and its yes/no word appear when it arrives
+    var len = line.getTotalLength(), head = line.getAttribute('marker-end'), word = svg.querySelector('.elabel[data-edge="' + hitLine.getAttribute('data-edge') + '"]');
+    line.removeAttribute('marker-end'); if (word) word.style.opacity = '0';
+    line.style.strokeDasharray = len + ' ' + len; line.style.strokeDashoffset = len;
+    await handTo(onLine(line, 0), lead);
+    if (!live()) return;
+    handTap();
+    await new Promise(function (done) {
+      var t0 = performance.now();
+      (function tick(now) {
+        if (!live() || !line.isConnected) return done();
+        var t = Math.min(1, (now - t0) / dur), e = t < .5 ? 2 * t * t : 1 - Math.pow(-2 * t + 2, 2) / 2;
+        line.style.strokeDashoffset = len * (1 - e); handPut(onLine(line, len * e));
+        if (t < 1) requestAnimationFrame(tick); else done();
+      })(t0);
+    });
+    line.style.strokeDasharray = ''; line.style.strokeDashoffset = ''; line.setAttribute('marker-end', head); if (word) word.style.opacity = '';
+    return;
   }
-  var pal = document.querySelector('.pal[data-kind="' + n.kind + '"]');
+  if (!g || !g.animate) return;
+  var n = f.chart.nodes[f.focus], was = prev.chart.nodes[f.focus], to = centre(g.querySelector('.shape'));
+  if (was && (was.x !== n.x || was.y !== n.y)) {              // a shape dragged to a new place
+    var oldT = 'translate(' + was.x * CELL + 'px,' + was.y * CELL + 'px)', newT = 'translate(' + n.x * CELL + 'px,' + n.y * CELL + 'px)';
+    g.style.transform = oldT;
+    await handTo({ x: to.x + (was.x - n.x) * CELL * Z, y: to.y + (was.y - n.y) * CELL * Z }, lead);
+    if (!live()) return;
+    handTap(); g.style.transform = '';
+    g.animate([{ transform: oldT }, { transform: newT }], { duration: dur, easing: ease });
+    await handTo(to, dur, ease);
+    return;
+  }
+  if (was) {                                                  // typing: the words appear when the hand gets to the shape
+    var words = g.querySelectorAll('text:not(.cap)');
+    Array.prototype.forEach.call(words, function (w) { w.style.opacity = '0'; });
+    await handTo(to, lead);
+    if (!live()) return;
+    handTap(); Array.prototype.forEach.call(words, function (w) { w.style.opacity = ''; });
+    return;
+  }
+  var pal = document.querySelector('.pal[data-kind="' + n.kind + '"]');   // a new shape, dragged in from the palette
   if (!pal) return;
-  var from = pal.getBoundingClientRect(), to = g.querySelector('.shape').getBoundingClientRect(), pad = 8;
-  var box = document.createElementNS(NS, 'svg'), copy = g.cloneNode(true);
-  box.setAttribute('class', 'dGhost'); box.setAttribute('width', to.width + 2 * pad); box.setAttribute('height', to.height + 2 * pad);
-  box.style.left = (to.left - pad) + 'px'; box.style.top = (to.top - pad) + 'px';
-  copy.setAttribute('transform', 'translate(' + (to.width / 2 + pad) + ',' + (to.height / 2 + pad) + ') scale(' + Z + ')');
-  box.appendChild(copy); document.body.appendChild(box); dGhost = box;
   g.style.opacity = '0';                                      // the real shape appears when the copy lands on it
-  var dx = from.left + from.width / 2 - (to.left + to.width / 2), dy = from.top + from.height / 2 - (to.top + to.height / 2);
-  var a = box.animate([{ transform: 'translate(' + dx + 'px,' + dy + 'px) scale(.6)', opacity: .85 }, { transform: 'translate(0,0) scale(1)', opacity: 1 }], opts);
-  a.onfinish = a.oncancel = function () { box.remove(); if (dGhost === box) dGhost = null; g.style.opacity = ''; };
+  await handTo(centre(pal), lead);
+  if (!live()) return;
+  handTap();
+  var from = centre(pal), box = g.querySelector('.shape').getBoundingClientRect(), pad = 8;
+  to = centre(g.querySelector('.shape'));
+  var ghost = document.createElementNS(NS, 'svg'), copy = g.cloneNode(true);
+  copy.style.opacity = '';
+  ghost.setAttribute('class', 'dGhost'); ghost.setAttribute('width', box.width + 2 * pad); ghost.setAttribute('height', box.height + 2 * pad);
+  ghost.style.left = (box.left - pad) + 'px'; ghost.style.top = (box.top - pad) + 'px';
+  copy.setAttribute('transform', 'translate(' + (box.width / 2 + pad) + ',' + (box.height / 2 + pad) + ') scale(' + Z + ')');
+  ghost.appendChild(copy); document.body.appendChild(ghost); dGhost = ghost;
+  var fly = ghost.animate([{ transform: 'translate(' + (from.x - to.x) + 'px,' + (from.y - to.y) + 'px) scale(.6)', opacity: .85 }, { transform: 'translate(0,0) scale(1)', opacity: 1 }], { duration: dur, easing: ease });
+  fly.onfinish = fly.oncancel = function () { ghost.remove(); if (dGhost === ghost) dGhost = null; g.style.opacity = ''; };
+  await handTo(to, dur, ease);
 }
 function demoFirst(ph) { for (var i = 0; i < DF.length; i++) if (DF[i].phase === ph) return i; return 0; }
 function demoButtons() { $('dPlay').textContent = dPlaying ? '\u23f8 Pause' : dAt === DF.length - 1 ? '\u21ba Play again' : '\u25b6 Play'; }
@@ -1576,6 +1643,7 @@ function leaveDemo(fromHere) {
   }
   demoPlay(false); resetRun(); testRes = null;
   if (dGhost) { dGhost.remove(); dGhost = null; }
+  dSeq++; $('dHand').hidden = true;
   demo = false; readOnly = false; DF = null;
   document.body.classList.remove('demo', 'ph-build', 'ph-run', 'ph-test');
   Array.prototype.forEach.call(document.querySelectorAll('.demoHit'), function (e) { e.classList.remove('demoHit'); });
@@ -1593,7 +1661,9 @@ function openDemo() {
   document.title = 'Flow Chart Dojo demo';
   showPrompt();
   $('demoBox').hidden = false;
-  $('dTitle').textContent = 'Demo: building a chart for \u201c' + PROMPT.title + '\u201d';
+  FLOWDEMO.list.forEach(function (id) { var o = document.createElement('option'); o.value = id; o.textContent = FLOWDEMO.label(id); $('dPick').appendChild(o); });
+  $('dPick').value = Q.b;
+  $('dPick').onchange = function () { location.hash = 'demo=1&b=' + $('dPick').value; };      // the hashchange reloads the page
   $('dSlide').max = DF.length - 1;
   $('palette').inert = true; $('side').inert = true;      // the demo presses the buttons; the viewer only watches
   $('dPrev').onclick = function () { demoPlay(false); demoShow(dAt - 1); };

@@ -36,6 +36,23 @@ function largestOfThree() {
   };
 }
 
+/* a chain of Decisions: the range check first, then one question per grade, each "no" leading to the next */
+function letterGrade() {
+  var c = builder(), s = c.N('start', '', 14, 2), i = c.N('input', 'score', 14, 7), d0 = c.N('decision', 'score < 0 or score > 100', 14, 13), bad = c.N('output', '"Invalid"', 30, 13),
+    e = c.N('end', '', 44, 30), prev = d0;
+  c.line(s, i, d0); c.E(d0, bad, 0); c.E(bad, e);
+  [['90', 'A'], ['80', 'B'], ['70', 'C'], ['60', 'D']].forEach(function (g, k) {
+    var d = c.N('decision', 'score >= ' + g[0], 14, 20 + 7 * k), o = c.N('output', '"' + g[1] + '"', 30, 20 + 7 * k);
+    c.E(prev, d, prev === d0 ? 1 : 1); c.E(d, o, 0); c.E(o, e); prev = d;
+  });
+  var f = c.N('output', '"F"', 30, 48); c.E(prev, f, 1); c.E(f, e);
+  return {
+    prompt: { title: 'Letter grade', text: 'Read a score. If it is below 0 or above 100, output Invalid. Otherwise output its letter grade: A for 90 and up, B for 80 and up, C for 70 and up, D for 60 and up, and F for anything lower.',
+      tests: [{ in: ['95'], out: ['A'] }, { in: ['90'], out: ['A'] }, { in: ['89'], out: ['B'] }, { in: ['70'], out: ['C'] }, { in: ['61'], out: ['D'] }, { in: ['0'], out: ['F'] }, { in: ['101'], out: ['Invalid'] }, { in: ['-5'], out: ['Invalid'] }] },
+    chart: c.done()
+  };
+}
+
 function sumToN() {
   var c = builder(), s = c.N('start', '', 20, 2), i = c.N('input', 'n', 20, 7), p = c.N('process', 'total ← 0\ni ← 1', 20, 12),
     d = c.N('decision', 'i <= n', 20, 18), b = c.N('process', 'total ← total + i\ni ← i + 1', 33, 18),
@@ -214,7 +231,7 @@ function twelveBoxes() {
 module.exports = {
   boxed: { 'Largest of three (max2 box)': largestWithBox, 'Factorial (recursive box)': factorialRecursive, 'Score report (4 boxes)': scoreReport },
   twelveBoxes: twelveBoxes,
-  typical: { 'Even or odd': evenOdd, 'Largest of three': largestOfThree, 'Sum of 1 to N': sumToN, 'Countdown': countdown,
+  typical: { 'Even or odd': evenOdd, 'Largest of three': largestOfThree, 'Letter grade': letterGrade, 'Sum of 1 to N': sumToN, 'Countdown': countdown,
     'Average until -1': averageUntilSentinel, 'Grade report': gradeReport },
   sixtyOrdinary: sixtyOrdinary, sixtyFull: sixtyFull, fullPrompt: fullPrompt
 };

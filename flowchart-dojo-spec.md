@@ -245,6 +245,7 @@ The bank as built (flow-bank.js; the id is the link's b field)
   avg3     Average of three (no decision needed)
   evenodd  Even or odd
   max3     Largest of three
+  grade    Letter grade (Invalid outside 0 to 100, then A, B, C, D, F)
   sum      Sum of 1 to N
   count    Countdown
   mean     Average until -1
@@ -462,9 +463,15 @@ ZOOM, PAN AND SELECTING SEVERAL SHAPES (as built)
 
 DEMO PLAYBACK (as built)
 ------------------------
-- A demo link, #demo=1&b=evenodd, plays a guided build of a correct chart
-  for the built-in prompt "Even or odd". The main page links to it
-  ("Watch a demo", opened in a new tab).
+- A demo link, #demo=1&b=<prompt>, plays a guided build of a correct
+  chart for a built-in prompt. Three prompts have one:
+    evenodd   The basics: every shape
+    grade     A logic chain: letter grades, with the out-of-range check
+              first, then one Decision per grade
+    sum       A loop: adding up 1 to N, with the arrow that goes back
+  A picker in the demo switches between them. On the main page, "Watch
+  a demo" opens the demo for the prompt on screen when it has one, and
+  the first demo otherwise (in a new tab).
 - Nothing is recorded from a person and the link carries no chart. The
   moves and their captions are written in flow-demo.js; the page rebuilds
   each picture from them, so the slider can jump to any point.
@@ -478,12 +485,18 @@ DEMO PLAYBACK (as built)
   phase's step is greyed and cannot be clicked until the phase before it
   has been seen to its end; after that, clicking it jumps to its start.
   The slider is not held back.
-- Motion during the build, when going forward one move: a new shape
-  flies in from its palette button as if dragged, End slides when it is
-  moved, and a new arrow draws itself from the dot to the shape it
-  points at. Jumping with the slider shows no motion, and neither does a
-  browser set to reduce motion.
-- The demo chart has a Process (r <- n mod 2) so that every kind of shape
+- Motion, when going forward one move, is led by a ghost hand. The hand
+  travels to where the next action happens and then carries it out: it
+  goes to the palette and drags a new shape into place, drags End when
+  it is moved, goes to a shape's dot and draws the arrow (the arrowhead
+  and any yes/no word appear when it arrives), goes to a shape before
+  its typed words appear, and presses Step and Run tests during the
+  run. Its travel fills the time between moves, so the demo reads as one
+  continuous action without being faster.
+- Jumping with the slider shows no motion (the hand just rests where
+  that move ended), and neither does a browser set to reduce motion,
+  where the hand is not shown at all.
+- The Even or odd demo chart has a Process (r <- n mod 2) so that every kind of shape
   appears.
 - Controls: play/pause, back, forward, slider, speed; left and right arrow
   keys and the space bar. It starts playing by itself after a moment.
@@ -495,8 +508,8 @@ DEMO PLAYBACK (as built)
   "Try it from here": the chart as the demo has built it so far becomes
   the viewer's own chart to carry on with. If the browser already holds
   a chart of theirs for the prompt, it asks before replacing it.
-- Only "Even or odd" has a demo, because a demo shows a full correct
-  answer. demo=1 with any other prompt just opens that prompt.
+- A demo shows a full correct answer, so only the three prompts above
+  have one. demo=1 with any other prompt just opens that prompt.
 
 
 FUNCTION BOXES (design; engine built, page not yet)
