@@ -147,7 +147,7 @@ Parser.prototype.primary = function () {
 };
 function hasBox(boxes, name) { return !!boxes && Object.prototype.hasOwnProperty.call(boxes, name); }
 function noBox(boxes, name) {
-  fail(boxes && Object.keys(boxes).length ? 'There is no box called ' + name + ' in this chart.' : 'Functions like ' + name + '( ) are not part of the notation.');
+  fail('There is no function called ' + name + ' in this chart.');
 }
 function values(n) { return n === 1 ? '1 value' : n + ' values'; }
 /* a call to a box: name( values ). this.top is true only for a call that is a whole Process line, where a box that gives nothing back is allowed */
@@ -183,7 +183,7 @@ function parseAssign(line, boxes) {
     if (!hasBox(boxes, t0.v)) noBox(boxes, t0.v);
     p.top = true;
     var c = p.primary();
-    if (!p.atEnd()) fail('A Process line either sets a value or calls a box on its own.');
+    if (!p.atEnd()) fail('A Process line either sets a value or calls a function on its own.');
     return { call: c };
   }
   if (t1.t === 'id') fail('Just write the name, like  ' + t1.v + ' ← 0  (no types needed).');
@@ -220,7 +220,7 @@ function parseNode(kind, text, ctx) {
       var tk = tokenize(text), q = new Parser(tk, true, boxes), lead = kind === 'start' ? GIVEN_WORDS : RESULT_WORDS, n1 = tk[1];
       if (tk[0].t === 'id' && lead[tk[0].v.toLowerCase()] && n1.t !== 'end' && !(n1.t === 'op' && n1.v !== '(' && n1.v !== '-' && n1.v !== 'not' && n1.v !== '!')) q.i = 1;
       if (kind === 'end') { var res = q.expr(); q.finish(); return { ok: true, ast: res }; }
-      var givenHint = 'A box\u2019s Start lists the names it is given, like  a, b', seen = {};
+      var givenHint = 'A function\u2019s Start lists the names it is given, like  a, b', seen = {};
       return { ok: true, ast: commaList(q, function () {
         var g = q.peek();
         if (g.t !== 'id') fail(givenHint);
@@ -288,7 +288,7 @@ function evalExpr(e, vars, call) {
       return vars[e.n];
     case 'call':
       var given = e.args.map(function (x) { return evalExpr(x, vars, call); });
-      if (!call) fail('A box cannot be called here.');
+      if (!call) fail('A function cannot be called here.');
       return call(e, given);
     case 'un':
       a = evalExpr(e.a, vars, call);
@@ -340,7 +340,7 @@ function coerceInput(v) {
 function compileOne(chart, opts, ctx, problems, box) {
   var src = chart.nodes || [], edges = chart.edges || [];
   function prob(node, code, msg) { var p = { node: node, code: code, msg: msg }; if (box !== null) p.box = box; problems.push(p); }
-  var what = box === null ? 'chart' : 'box';
+  var what = box === null ? 'chart' : 'function';
   var nodes = src.map(function (nd, i) {
     var r = parseNode(nd.kind, nd.text, ctx), ports = PORTS[nd.kind] || 0, out = [];
     for (var k = 0; k < ports; k++) out.push(null);
@@ -364,7 +364,7 @@ function compileOne(chart, opts, ctx, problems, box) {
   if (!ends.length) prob(null, 'no-end', 'The ' + what + ' needs an End.');
   /* a box gives back one result or none: if any End says a result, every End must */
   if (box !== null && ends.some(function (i) { return String(src[i].text || '').trim(); }))
-    ends.forEach(function (i) { if (!String(src[i].text || '').trim()) prob(i, 'no-result', 'This End gives nothing back, but another End of this box gives a result. Every End of a box must do the same.'); });
+    ends.forEach(function (i) { if (!String(src[i].text || '').trim()) prob(i, 'no-result', 'This End gives nothing back, but another End of this function gives a result. Every End of a function must do the same.'); });
   nodes.forEach(function (nd, i) {
     if (nd.kind === 'decision') {
       var y = nd.out[0] === null, n = nd.out[1] === null;
@@ -385,10 +385,10 @@ function signatures(chart, problems) {
   (chart.boxes || []).forEach(function (b, i) {
     var name = String(b.name === undefined || b.name === null ? '' : b.name).trim();
     function prob(msg) { problems.push({ node: null, code: 'box-name', msg: msg, box: i }); }
-    if (!name) return prob('This box needs a name.');
-    if (!/^[A-Za-z_][A-Za-z0-9_]*$/.test(name)) return prob('A box’s name is letters, digits and _ only, and cannot start with a digit.');
-    if (WORDS[name.toLowerCase()]) return prob(name + ' is a word of the notation, so a box cannot be called that.');
-    if (hasBox(sigs, name)) return prob('Two boxes are both called ' + name + '.');
+    if (!name) return prob('This function needs a name.');
+    if (!/^[A-Za-z_][A-Za-z0-9_]*$/.test(name)) return prob('A function’s name is letters, digits and _ only, and cannot start with a digit.');
+    if (WORDS[name.toLowerCase()]) return prob(name + ' is a word of the notation, so a function cannot be called that.');
+    if (hasBox(sigs, name)) return prob('Two functions are both called ' + name + '.');
     var st = (b.nodes || []).filter(function (n) { return n.kind === 'start'; })[0], g = st ? parseNode('start', st.text, { inBox: true }) : null;
     sigs[name] = { index: i, givens: g && g.ok ? g.ast.length : null,
       result: (b.nodes || []).some(function (n) { return n.kind === 'end' && String(n.text || '').trim(); }) };
@@ -496,7 +496,7 @@ function launch(chart, opts, entry, given) {
       }
     } catch (e) {
       if (e instanceof NeedCall) {
-        if (stack.length > DEPTH_LIMIT) { run.status = 'error'; run.error = { node: F.at, box: F.box, msg: 'Too many boxes are waiting on one another (' + DEPTH_LIMIT + '). A box may be calling itself for ever.' }; return run; }
+        if (stack.length > DEPTH_LIMIT) { run.status = 'error'; run.error = { node: F.at, box: F.box, msg: 'Too many function calls are waiting on one another (' + DEPTH_LIMIT + '). A function may be calling itself for ever.' }; return run; }
         F.mid = true; run.lastEdge = null;
         enter(e.box, e.args);
         return run;
@@ -527,7 +527,7 @@ function startBox(chart, name, given, opts) {
   var sigs = signatures(chart, []);
   if (!hasBox(sigs, name)) {
     var run = launch({ nodes: [] }, {}, null, []);
-    run.problems = [{ node: null, code: 'no-box', msg: 'There is no box called ' + name + ' in this chart.' }];
+    run.problems = [{ node: null, code: 'no-box', msg: 'There is no function called ' + name + ' in this chart.' }];
     return run;
   }
   return launch(chart, opts || {}, sigs[name].index, given || []);

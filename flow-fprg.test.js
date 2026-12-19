@@ -102,7 +102,7 @@ test('what the dojo does not have is left out and reported, never guessed', func
   assert.ok(r.notes.some(function (n) { return /not to end its line/.test(n); }));
   // a built-in function the notation lacks comes through as written and is caught by the ordinary checks
   var p = FLOW.check(r.chart);
-  assert.strictEqual(p.length, 1); assert.ok(/Functions like Random\( \) are not part of the notation/.test(p[0].msg));
+  assert.strictEqual(p.length, 1); assert.ok(/There is no function called Random in this chart/.test(p[0].msg));
   // several of the same note are counted, not repeated
   var many = FPRG.read(file(main('<declare name="a" type="Integer" array="False" size=""/><declare name="b" type="Integer" array="False" size=""/><assign variable="a" expression="1"/>')));
   assert.deepStrictEqual(many.notes, ['Declare shapes were left out: here a variable is created the first time it is set. (2 times)']);

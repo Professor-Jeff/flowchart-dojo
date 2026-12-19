@@ -148,12 +148,12 @@ test('boxes: names and descriptions are kept as typed, work in progress included
 
 test('boxes: limits are enforced when packing', async function () {
   function boxes(n, shapes) { var out = []; for (var i = 0; i < n; i++) { var nodes = []; for (var k = 0; k < shapes; k++) nodes.push({ kind: 'process', text: 'x ← 1', x: 5, y: 5 }); out.push({ name: 'b' + i, desc: '', nodes: nodes, edges: [] }); } return out; }
-  assert.ok(/at most 12 boxes/.test(await rejects(PACK.packChart({ nodes: [], edges: [], boxes: boxes(13, 1) }), '13 boxes')));
+  assert.ok(/at most 12 functions/.test(await rejects(PACK.packChart({ nodes: [], edges: [], boxes: boxes(13, 1) }), '13 boxes')));
   assert.ok(/at most 60 shapes/.test(await rejects(PACK.packChart({ nodes: [], edges: [], boxes: boxes(1, 61) }), 'a box of 61')));
   assert.ok(/at most 150 shapes altogether/.test(await rejects(PACK.packChart({ nodes: [], edges: [], boxes: boxes(3, 51) }), '153 shapes')));
   await PACK.packChart({ nodes: [], edges: [], boxes: boxes(3, 50) });
-  assert.ok(/name of a box is longer than 30/.test(await rejects(PACK.packChart({ nodes: [], edges: [], boxes: [{ name: 'n'.repeat(31), desc: '', nodes: [], edges: [] }] }), 'long name')));
-  assert.ok(/description of a box is longer than 120/.test(await rejects(PACK.packChart({ nodes: [], edges: [], boxes: [{ name: 'n', desc: 'd'.repeat(121), nodes: [], edges: [] }] }), 'long description')));
+  assert.ok(/name of a function is longer than 30/.test(await rejects(PACK.packChart({ nodes: [], edges: [], boxes: [{ name: 'n'.repeat(31), desc: '', nodes: [], edges: [] }] }), 'long name')));
+  assert.ok(/description of a function is longer than 120/.test(await rejects(PACK.packChart({ nodes: [], edges: [], boxes: [{ name: 'n', desc: 'd'.repeat(121), nodes: [], edges: [] }] }), 'long description')));
   // the fullest chart the limits allow still packs and comes back whole
   var full = SAMPLES.twelveBoxes();
   assert.deepStrictEqual(FLOW.check(full), []);

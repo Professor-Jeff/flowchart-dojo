@@ -200,7 +200,7 @@ Instructor-authored (the main path)
 - The author can build a reference chart in the same session to confirm
   that the tests are passable before posting. The reference chart is not
   put in the assignment link.
-- "No decisions" option: the author can tick a box that hides the Decision
+- "No decisions" option: the author can tick a function that hides the Decision
   shape from the palette, for very early straight-line exercises. A chart
   opened from such a link cannot contain a Decision, and the instructor
   view says the option was on.
@@ -305,10 +305,10 @@ As built
   seal from another dojo cannot be reused here.
 - t0 is kept per prompt in the browser's local storage, set the first
   time that prompt is opened there.
-- The name is remembered in the browser to prefill the box next time.
+- The name is remembered in the browser to prefill the function next time.
   "Clear my saved work" in the footer removes every saved chart, the
   times and the name.
-- A link shown in the submit box is hidden again as soon as the chart
+- A link shown in the submit function is hidden again as soon as the chart
   changes, so a stale link is not copied by mistake.
 - A submission can be made with no prompt (free drawing); it then has no
   tests.
@@ -407,8 +407,7 @@ OUT OF SCOPE FOR VERSION 1
 --------------------------
 - Lists (indexing, length). The version field in the link is what allows
   these to be added later without breaking old submissions.
-- Subroutine or function nodes. (Designed but not built: see FUNCTION
-  BOXES.)
+- Subroutine or function nodes. (Designed but not built: see FUNCTIONS.)
 - A "show as Python / show as C++" view of the chart.
 - Recording the editing history, edit counts or run counts in the link.
 - Draggable bend points on arrows, and automatic layout.
@@ -490,7 +489,7 @@ THE MENU ON A SHAPE (as built)
 - Start and End cannot be changed: their menu has only what the shape
   is for, and Delete.
 - With several shapes selected, the menu on one of them offers to
-  delete them all. ("Box these shapes" will go here.)
+  delete them all. ("Make a function from these shapes" will go here.)
 - Every action is one undo.
 
 OPENING A FLOWGORITHM FILE (as built)
@@ -524,8 +523,8 @@ OPENING A FLOWGORITHM FILE (as built)
   and is caught by the ordinary checks. Flowgorithm ignores capitals in
   variable names and the dojo does not.
 - The function called Main becomes the chart. Every other function
-  becomes a box on its own tab: its parameters are the box's givens and
-  its return variable is the box's result.
+  becomes a function on its own tab: its parameters are the function's givens and
+  its return variable is the function's result.
 - A program is refused if its main program or any function needs more
   than 60 shapes, if it has more than 12 functions besides Main, or if
   it needs more than 150 shapes altogether. Opening a file
@@ -606,134 +605,144 @@ DEMO PLAYBACK (as built)
   have one. demo=1 with any other prompt just opens that prompt.
 
 
-FUNCTION BOXES (engine, link format and page built)
----------------------------------------------------
+FUNCTIONS (engine, link format and page built)
+----------------------------------------------
 Built: the engine (flow-core.js), the link format (flow-pack.js) and the
-page: tabs, editing a box, checks and stepping across boxes. Still to
-build, in order: "Box these shapes", tests that check a box directly,
-then sharing a box by link.
+page: tabs, editing a function, checks and stepping across functions. Still to
+build, in order: "Make a function from these shapes", tests that check a function directly,
+then sharing a function by link.
+
+Naming
+- Students see the word "function" everywhere: on the tabs, in messages
+  and in the help. "Box" was the working name during design and is kept
+  only where students never look: in the code and in the packed link
+  (chart.boxes).
+- "Given" and "result" are kept for a function's inputs and its output,
+  and the help glosses them once as "parameters" and "return value".
+- A call to something that is not a function of the chart, such as
+  sqrt(x), now says "There is no function called sqrt in this chart."
 
 The page, as built
-- A row of tabs above the canvas: "Main chart", one tab for each box
-  (showing its name), and "+ Box". A tab with something to fix shows a
+- A row of tabs above the canvas: "Main chart", one tab for each function
+  (showing its name), and "+ Function". A tab with something to fix shows a
   red dot; the tab a run is in is underlined in green.
-- "+ Box" adds a box holding a Start and an End, named box1, box2, ...
-  with the name ready to type over. At most 12 boxes.
-- With a box's tab showing, a bar under the tabs holds its Name, a line
-  for "What it does", and "Delete this box". A name the checks refuse
+- "+ Function" adds a function holding a Start and an End, named function1, function2, ...
+  with the name ready to type over. At most 12 functions.
+- With a function's tab showing, a bar under the tabs holds its Name, a line
+  for "What it does", and "Delete this function". A name the checks refuse
   is outlined in red and listed under Checks.
-- In a box, Start and End can be typed in like any other shape. Start
+- In a function, Start and End can be typed in like any other shape. Start
   reads "given: a, b" (or "given nothing"), End reads "result: a + b"
   (or "no result"), each with its own hint. In the main chart Start and
   End stay as they were.
-- A box is called by typing its name in a shape of another chart:
+- A function is called by typing its name in a shape of another chart:
   m <- max2(x, y). There is no call shape.
 - Checks cover every chart at once. A problem on another tab says which
   ("In max2: ...") and clicking it goes there.
-- Running follows the run. When a shape calls a box, Step goes to the
-  box's tab; when the box ends it comes back. Variables lists each chart
-  or box in progress under its name, the one running last, the others
+- Running follows the run. When a shape calls a function, Step goes to the
+  function's tab; when the function ends it comes back. Variables lists each chart
+  or function in progress under its name, the one running last, the others
   marked "(waiting)". On the caller's tab the shape that is waiting for
-  a box is outlined with a dashed line.
+  a function is outlined with a dashed line.
 - Undo and redo cover everything, including adding, renaming and
-  deleting a box, and go back to the tab where the change was made.
+  deleting a function, and go back to the tab where the change was made.
 - Saved work, submission links and the read-only view all carry the
-  boxes. The read-only view shows the tabs and lets them be looked at;
-  the summary counts shapes in the main chart and in the boxes.
-- Limits: 60 shapes in the main chart and in each box, 150 altogether.
-- Opening a Flowgorithm file now brings its functions in as boxes.
+  functions. The read-only view shows the tabs and lets them be looked at;
+  the summary counts shapes in the main chart and in the functions.
+- Limits: 60 shapes in the main chart and in each function, 150 altogether.
+- Opening a Flowgorithm file now brings its functions in as functions.
 - Copy as Mermaid copies the tab being shown.
-- Not built yet in the page: making a box out of selected shapes, and
-  tests that hand a box its givens directly.
+- Not built yet in the page: making a function out of selected shapes, and
+  tests that hand a function its givens directly.
 
 Engine, as built
-- A chart may carry boxes: chart.boxes = [{ name, desc, nodes, edges }].
-- A box's Start text is its givens ("a, b", or empty for none) and its
+- A chart may carry functions: chart.boxes = [{ name, desc, nodes, edges }].
+- A function's Start text is its givens ("a, b", or empty for none) and its
   End text is its result (a value or calculation, or empty for none).
   The words "given" and "result" may be written first and are ignored.
   In the main chart, Start and End text is ignored, as before.
 - A call is name(values), allowed wherever a value can go. No call
-  shape was added: a box that gives nothing back is called as a line of
-  its own in a Process, such as  report(total) . A box with a result may
+  shape was added: a function that gives nothing back is called as a line of
+  its own in a Process, such as  report(total) . A function with a result may
   also be called that way; the result is dropped.
-- Checks: a box needs a name (letters, digits and _, not a word of the
-  notation, not used twice); a call must name a box of the chart and
-  hand it as many values as it has givens; a box that gives nothing
-  back cannot be used inside a calculation; if one End of a box gives a
+- Checks: a function needs a name (letters, digits and _, not a word of the
+  notation, not used twice); a call must name a function of the chart and
+  hand it as many values as it has givens; a function that gives nothing
+  back cannot be used inside a calculation; if one End of a function gives a
   result, every End must; a given cannot be listed twice. Every check
-  that applies to a chart applies inside a box. A box that is never
+  that applies to a chart applies inside a function. A function that is never
   called is not a problem.
-- Running: one step is one shape. A shape that calls a box steps into
-  the box first and is finished when the box comes back; it is counted
+- Running: one step is one shape. A shape that calls a function steps into
+  the function first and is finished when the function comes back; it is counted
   once. Variables are local to each call. Recursion works. At most 200
   calls may be waiting on one another; the step limit still applies.
-- A box can be run and tested on its own with givens and an expected
+- A function can be run and tested on its own with givens and an expected
   result (runBoxTest).
 - Copy as Mermaid still covers the main chart only.
 
 Link format, as built
 - The packed chart field (a=) begins with a flag character. '0' and '1'
   are the layout used since the start: one chart, as it is or deflated.
-  '2' and '3' are the same pair for a chart that carries boxes. The flag
+  '2' and '3' are the same pair for a chart that carries functions. The flag
   alone says which layout follows, so the link's v field stays 1.
-- A chart without boxes is packed exactly as before, character for
+- A chart without functions is packed exactly as before, character for
   character. Every existing link reads as it always did.
-- Boxes layout: the main chart as before, then for each box a separator,
+- Functions layout: the main chart as before, then for each function a separator,
   its name, its description and its own shapes laid out like a chart's.
-- A box's name and description are kept as typed, including a name the
+- A function's name and description are kept as typed, including a name the
   checks would refuse, because a link has to hold work in progress.
-- A box alone, with an empty main chart, uses the same layout. That is
-  what a shared box link will be.
-- Limits: 12 boxes; 60 shapes in the main chart and in each box; 150
-  shapes altogether; a box name of 30 characters and a description of
+- A function alone, with an empty main chart, uses the same layout. That is
+  what a shared function link will be.
+- Limits: 12 functions; 60 shapes in the main chart and in each function; 150
+  shapes altogether; a function name of 30 characters and a description of
   120. The 4,000-character cap on a submission link is unchanged.
 - An older copy of the page still open in a browser tab will call a
-  link with boxes damaged, since it does not know flags '2' and '3'.
+  link with functions damaged, since it does not know flags '2' and '3'.
 - Measured submission links (assignment link, typical name):
 
       chart                          shapes   chart a=   SUBMIT
-      Largest of three (max2 box)         8        164      479
-      Factorial (recursive box)           8        161      451
-      Score report (4 boxes)             29        584    1,068
-      12 boxes, 150 shapes (limit)      150        597    1,269
+      Largest of three (max2 function)         8        164      479
+      Factorial (recursive function)           8        161      451
+      Score report (4 functions)             29        584    1,068
+      12 functions, 150 shapes (limit)      150        597    1,269
 
   The last row is repetitive text that deflates unusually well; a real
-  system of that size would be longer. The same task without boxes
+  system of that size would be longer. The same task without functions
   (Largest of three) is 420.
 
 The design, as discussed:
 
-What a box is
-- A function box is a small chart of its own, with its own Start and
-  End. A chart can hold several boxes beside its main chart.
-- A box has a name and a one-line description of what it is given and
+What a function is
+- A function is a small chart of its own, with its own Start and
+  End. A chart can hold several functions beside its main chart.
+- A function has a name and a one-line description of what it is given and
   what it gives back. Both are required from the start, because they
   are what a team agrees on before splitting up work (see Sharing).
 
 Givens and result
-- The box's Start carries its givens: the names of the values handed to
-  it, as in "Given a, b, c". Givens are the box's arguments.
-- The box's End carries its result: one value or calculation, as in
+- The function's Start carries its givens: the names of the values handed to
+  it, as in "Given a, b, c". Givens are the function's arguments.
+- The function's End carries its result: one value or calculation, as in
   "Result largest".
 - Exactly one result, like a function in mathematics. The result may be
-  left empty for a box that only does something (such as writing
+  left empty for a function that only does something (such as writing
   output). Several results are not allowed; tuples or lists are the
   planned way to give back more than one value later.
-- No new palette shape is needed to declare a box. "Givens" is not a
-  shape of its own: it is what the box's Start says.
+- No new palette shape is needed to declare a function. "Givens" is not a
+  shape of its own: it is what the function's Start says.
 
     Part                Says                  Python               C++
-    Start of the box    Given a, b, c         def max3(a, b, c):   int max3(int a, int b, int c)
-    End of the box      Result largest        return largest       return largest;
+    Start of the function    Given a, b, c         def max3(a, b, c):   int max3(int a, int b, int c)
+    End of the function      Result largest        return largest       return largest;
     Call (main chart)   m <- max3(x, y, z)    the same             the same
 
-Calling a box
+Calling a function
 - A call is written where a value can go: in a Process
   (m <- max3(x, y, z)), in a Decision (max3(a, b, c) > 10) or in an
   Output. This is the one place the notation gains function-call
-  syntax; calls to anything that is not a box in the chart stay refused
+  syntax; calls to anything that is not a function in the chart stay refused
   as now.
-- A box with no result can only be called as a step on its own, not
+- A function with no result can only be called as a step on its own, not
   inside a calculation. As built, that step is a line of its own in a
   Process; no separate call shape (the classic double-barred rectangle)
   was added. One could be added later if calls prove hard to spot.
@@ -741,22 +750,22 @@ Calling a box
   mismatch is a check, shown before running.
 
 Variables
-- Variables inside a box are local to it. The givens are the only way
-  values get in and the result is the only way a value gets out. A box
+- Variables inside a function are local to it. The givens are the only way
+  values get in and the result is the only way a value gets out. A function
   cannot see or change the variables of the chart that called it.
 - This is the answer to "where do variables come from": Input and
   Process create variables in the chart they are in (as now), and a
-  given creates one in its box.
+  given creates one in its function.
 
 Input is not an argument
 - An Input asks the person at the keyboard; a given is handed over by
   the caller. The page never turns one into the other silently, because
   mixing them up (input with parameters, output with return) is a
   misunderstanding the tool should not teach.
-- A box may contain an Input shape. It then asks the user itself.
+- A function may contain an Input shape. It then asks the user itself.
 
-"Box these shapes" (conversion)
-- With several shapes selected, an action turns them into a box and
+"Make a function from these shapes" (conversion)
+- With several shapes selected, an action turns them into a function and
   replaces them with a call. The page works out the interface and shows
   its reasoning:
     - variables the selection uses but never sets become the givens;
@@ -765,62 +774,62 @@ Input is not an argument
   the action is refused and names them: there is no single result. The
   student selects less or restructures.
 - If the selection contains an Input, the student chooses: keep it in
-  the box (the box asks the user), or lift it out, so that the Input
+  the function (the function asks the user), or lift it out, so that the Input
   stays in the calling chart and its value is passed in as a given.
   Lifting an Input out is always the student's choice.
 - The selection must have one way in and one way out, or it cannot be
   replaced by a single call. The exact rule is open.
 
 Running
-- Step goes into a box at a call and comes back at its End. While
-  inside, the box's own variables are shown apart from the caller's.
+- Step goes into a function at a call and comes back at its End. While
+  inside, the function's own variables are shown apart from the caller's.
 - Recursion is allowed, with a limit on call depth alongside the
   existing step limit.
 
 Tests
-- A prompt can test a box directly: the test supplies the givens and
+- A prompt can test a function directly: the test supplies the givens and
   the expected result, with nothing typed and nothing written. This is
   in addition to the existing input/output tests on the main chart.
 
-Where boxes live
-- One chart per tab above the canvas: the main chart and each box.
-  Boxes are not drawn nested inside the main chart.
+Where functions live
+- One chart per tab above the canvas: the main chart and each function.
+  Functions are not drawn nested inside the main chart.
 
 Links
 - The packed chart needs a new format version that holds a list of
-  charts (main chart plus boxes, each box with its name, description,
+  charts (main chart plus functions, each function with its name, description,
   givens and result) where version 1 holds exactly one. Version 1 links
   keep working.
 - The 4,000-character cap on a submission link stays. The 60-shape
   limit applies to each chart, with 150 for the whole link (as built).
 
-Sharing boxes (later, after boxes themselves)
-- The aim is for students to share boxes through Canvas and build
-  larger systems together. Because a box takes only its givens and
+Sharing functions (later, after functions themselves)
+- The aim is for students to share functions through Canvas and build
+  larger systems together. Because a function takes only its givens and
   gives back only its result, it can be moved from one student's chart
   to another's without breaking anything.
-- "Share this box" makes a link holding just that box; "Add a box from
+- "Share this function" makes a link holding just that function; "Add a function from
   a link" copies it into the chart as a new tab. It is a copy, not a
   live connection.
-- A link with one box and a link with a whole system use the same
+- A link with one function and a link with a whole system use the same
   format (the list of charts above), so sharing needs no second format.
-- To be decided when it is built: a box that calls other boxes must
-  carry them along; two boxes with the same name need a rule (rename on
+- To be decided when it is built: a function that calls other functions must
+  carry them along; two functions with the same name need a rule (rename on
   import, or ask); a large system will be several links, not one; a
-  submission should show which boxes were imported and which the
-  student built, under the seal; a shared box link carries no name by
+  submission should show which functions were imported and which the
+  student built, under the seal; a shared function link carries no name by
   default, since Canvas already shows who posted it.
 
 Decided
 - Inputs are never turned into arguments automatically.
-- Givens on the box's Start, result on its End; no "givens" shape.
-- Variables in a box are local.
+- Givens on the function's Start, result on its End; no "givens" shape.
+- Variables in a function are local.
 - Exactly one result, or none. Tuples or lists later for more.
-- Every box has a name and a description.
+- Every function has a name and a description.
 - The new link format holds a list of charts.
 
 Open
-- The exact rule for which selections can be boxed.
+- The exact rule for which selections can be made into a function.
 - The notation for the givens and the result (the wording "Given" and
   "Result", and whether the result may be a calculation or only a
   variable).

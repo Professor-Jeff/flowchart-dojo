@@ -169,7 +169,7 @@ test('Output', function () {
   assert.strictEqual(good('output', 'print').length, 1);          // a variable called print
 });
 test('things that are not in the notation', function () {
-  assert.ok(/Functions/.test(bad('output', 'sqrt(x)')));
+  assert.ok(/There is no function called sqrt/.test(bad('output', 'sqrt(x)')));
   assert.ok(/power/.test(bad('output', '2 ** 3')));
   assert.ok(/closing quote/.test(bad('output', '"abc')));
   assert.ok(/not part of the notation/.test(bad('output', 'a @ b')));
@@ -498,18 +498,18 @@ test('boxes: checks on names, givens, results and calls', function () {
   var main = function (text) { return chain([N('start'), N('output', text), N('end')]); };
   one(withBoxes(main('square(1, 2)'), [SQUARE()]), /main parse: square is given 1 value, but this hands it 2\./);
   one(withBoxes(main('max2()'), [MAX2()]), /max2 is given 2 values, but this hands it none\./);
-  one(withBoxes(main('cube(2)'), [SQUARE()]), /There is no box called cube in this chart\./);
-  one(main('sqrt(2)'), /Functions like sqrt\( \) are not part of the notation\./);
-  one(withBoxes(main('1'), [box('2fast', [N('start'), N('end')])]), /box0 box-name: A box’s name is letters/);
-  one(withBoxes(main('1'), [box('', [N('start'), N('end')])]), /box0 box-name: This box needs a name\./);
+  one(withBoxes(main('cube(2)'), [SQUARE()]), /There is no function called cube in this chart\./);
+  one(main('sqrt(2)'), /There is no function called sqrt in this chart\./);
+  one(withBoxes(main('1'), [box('2fast', [N('start'), N('end')])]), /box0 box-name: A function’s name is letters/);
+  one(withBoxes(main('1'), [box('', [N('start'), N('end')])]), /box0 box-name: This function needs a name\./);
   one(withBoxes(main('1'), [box('mod', [N('start'), N('end')])]), /mod is a word of the notation/);
-  one(withBoxes(main('1'), [SQUARE(), SQUARE()]), /box1 box-name: Two boxes are both called square\./);
+  one(withBoxes(main('1'), [SQUARE(), SQUARE()]), /box1 box-name: Two functions are both called square\./);
   one(withBoxes(main('1'), [box('f', [N('start', 'a, a'), N('end', 'a')])]), /box0 parse: a is listed twice\./);
-  one(withBoxes(main('1'), [box('f', [N('start', 'a + 1'), N('end', 'a')])]), /box0 parse: A box’s Start lists the names it is given/);
+  one(withBoxes(main('1'), [box('f', [N('start', 'a + 1'), N('end', 'a')])]), /box0 parse: A function’s Start lists the names it is given/);
   one(withBoxes(main('1'), [box('f', [N('start', 'a'), N('decision', 'a > 0'), N('end', 'a'), N('end', '')],
     [{ from: 0, port: 0, to: 1 }, { from: 1, port: 0, to: 2 }, { from: 1, port: 1, to: 3 }])]), /box0 no-result: This End gives nothing back/);
   one(withBoxes(main('1'), [box('f', [N('start', 'a'), N('process', ''), N('end', 'a')])]), /box0 empty/);
-  one(withBoxes(main('1'), [{ name: 'f', nodes: [N('start', 'a')], edges: [] }]), /box0 no-end: The box needs an End\./);
+  one(withBoxes(main('1'), [{ name: 'f', nodes: [N('start', 'a')], edges: [] }]), /box0 no-end: The function needs an End\./);
   // a chart whose box has a problem will not run
   assert.strictEqual(FLOW.start(withBoxes(main('1'), [box('f', [N('start', 'a'), N('process', ''), N('end', 'a')])])).status, 'blocked');
   // a box that is never called is not a problem

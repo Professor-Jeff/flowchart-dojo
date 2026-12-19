@@ -303,11 +303,11 @@
     </aside>
 
     <section class="card" id="canvasCard">
-      <div id="tabs" role="tablist" aria-label="The main chart and its function boxes"></div>
+      <div id="tabs" role="tablist" aria-label="The main chart and its functions"></div>
       <div id="boxBar" class="bar" hidden>
-        <label>Name <input type="text" id="boxName" maxlength="30" size="12" autocomplete="off" autocapitalize="off" spellcheck="false" title="What other charts call this box by: letters, digits and _"></label>
-        <label class="grow">What it does <input type="text" id="boxDesc" maxlength="120" autocomplete="off" placeholder="Given …, gives back …" title="One line saying what the box is given and what it gives back"></label>
-        <button id="boxDel" title="Remove this box and everything in it">Delete this box</button>
+        <label>Name <input type="text" id="boxName" maxlength="30" size="12" autocomplete="off" autocapitalize="off" spellcheck="false" title="What other charts call this function by: letters, digits and _"></label>
+        <label class="grow">What it does <input type="text" id="boxDesc" maxlength="120" autocomplete="off" placeholder="Given …, gives back …" title="One line saying what the function is given and what it gives back"></label>
+        <button id="boxDel" title="Remove this function and everything in it">Delete this function</button>
       </div>
       <div class="bar">
         <button id="undoBtn" title="Undo (⌘Z / Ctrl+Z)">↶ Undo</button>
@@ -360,9 +360,9 @@
           <tr><td><b>Negatives</b></td><td><code>div</code> rounds down and <code>mod</code> takes the sign of the divisor: -7 div 3 is -3 and -7 mod 3 is 2 (as in Python; C++ gives -2 and -1).</td></tr>
           <tr><td><b>Keys</b></td><td>Delete removes the selection, Enter edits, arrow keys nudge a shape, ⌘Z / Ctrl+Z undoes.</td></tr>
           <tr><td><b>Build in place</b></td><td>Right-click an arrow (or double-click it) to put a shape on it, already wired in. <b>If</b> and <b>Loop</b> put in the whole pattern.</td></tr>
-          <tr><td><b>Boxes</b></td><td><b>+ Box</b> adds a function box on its own tab: a small chart with a name. Its Start lists what it is <i>given</i> (<code>a, b</code>) and its End says its one <i>result</i> (<code>a + b</code>). Call it by name wherever a value goes: <code>m ← max2(x, y)</code>. A box that gives nothing back is called on a line of its own in a Process.</td></tr>
+          <tr><td><b>Functions</b></td><td><b>+ Function</b> adds a function on its own tab: a small chart with a name. Its Start lists what it is <i>given</i> (<code>a, b</code>; in textbooks, its <i>parameters</i>) and its End says its one <i>result</i> (<code>a + b</code>; its <i>return value</i>). Call it by name wherever a value goes: <code>m ← max2(x, y)</code>. A function that gives nothing back is called on a line of its own in a Process.</td></tr>
           <tr><td><b>Shape menu</b></td><td>Right-click a shape to change what kind it is, or to delete it and join the arrows round it. The same menu: the <b>More…</b> button, a long press on a touch screen, or the menu key.</td></tr>
-          <tr><td><b>Selecting</b></td><td>Drag across the empty background to draw a box round shapes. ⌘A / Ctrl+A selects every shape; Shift-click adds a shape or takes it out. Selected shapes move, nudge and delete together.</td></tr>
+          <tr><td><b>Selecting</b></td><td>Drag across the empty background to draw a rectangle round shapes and select them. ⌘A / Ctrl+A selects every shape; Shift-click adds a shape or takes it out. Selected shapes move, nudge and delete together.</td></tr>
           <tr><td><b>View</b></td><td>Hold the space bar and drag to move the view around (or drag with the middle mouse button, or scroll). ⌘ / Ctrl with <code>+</code>, <code>-</code> or <code>0</code> zooms in, out or back to 100% (so does ⌘ / Ctrl with the scroll wheel, or a pinch on a trackpad). Shift+1 shows the whole chart, Shift+2 the selected shapes.</td></tr>
         </table>
       </details>
@@ -403,8 +403,8 @@
 <footer>Your chart is saved in this browser only. Nothing is sent anywhere.<span id="clearWrap"> · <a href="#" id="clearLink">Clear my saved work</a></span> · <a href="#" id="keyLink">instructor</a> <span id="keyBox" hidden><input type="password" id="keyInput" placeholder="instructor key" aria-label="Instructor key"> <button id="keyGo">Unlock</button> <span id="keyMsg"></span></span></footer>
 
 <script src="dojo-core.js?v=1"></script>
-<script src="flow-core.js?v=5"></script>
-<script src="flow-pack.js?v=2"></script>
+<script src="flow-core.js?v=6"></script>
+<script src="flow-pack.js?v=3"></script>
 <script src="flow-bank.js?v=2"></script>
 <script src="flow-demo.js?v=5"></script>
 <script src="flow-fprg.js?v=1"></script>
@@ -717,7 +717,7 @@ function chrome() {
   $('delBtn').disabled = !sel; $('moreBtn').disabled = !sel;
   $('zPct').textContent = Math.round(Z * 100) + '%'; $('zOut').disabled = Z <= ZMIN; $('zIn').disabled = Z >= ZMAX;
   $('zSel').disabled = !many; $('zFit').disabled = !S.nodes.length;
-  $('count').textContent = S.nodes.length + ' of ' + LIMITS.nodes + ' shapes' + (TABS.length > 1 ? (cur ? ' in this box' : ' in the main chart') : '');
+  $('count').textContent = S.nodes.length + ' of ' + LIMITS.nodes + ' shapes' + (TABS.length > 1 ? (cur ? ' in this function' : ' in the main chart') : '');
   renderTabs();
   var full = S.nodes.length >= LIMITS.nodes, hasStart = S.nodes.some(function (x) { return x.kind === 'start'; });
   Array.prototype.forEach.call(document.querySelectorAll('.pal'), function (b) { b.disabled = full || (b.dataset.kind === 'start' && hasStart); b.hidden = b.dataset.kind === 'decision' && noDecision; });
@@ -727,8 +727,8 @@ function chrome() {
   else if (n && (cur > 0 || (n.kind !== 'start' && n.kind !== 'end'))) {
     var r = n.text.trim() ? FLOW.parseNode(n.kind, n.text, ctxNow()) : null;
     if (r && !r.ok) { msg = NAME[n.kind] + ': ' + r.msg; bad = true; }
-    else if (!r && n.kind === 'start') msg = 'This box is given nothing. Double-click its Start to list what it is given.';
-    else if (!r && n.kind === 'end') msg = 'This End gives nothing back. Double-click it to say what the box\u2019s result is.';
+    else if (!r && n.kind === 'start') msg = 'This function is given nothing. Double-click its Start to list what it is given.';
+    else if (!r && n.kind === 'end') msg = 'This End gives nothing back. Double-click it to say what the function\u2019s result is.';
     else if (!r) msg = 'This ' + NAME[n.kind] + ' is empty. Double-click it (or press Enter) to type in it.';
     else msg = NAME[n.kind] + ' selected. Drag it to move it, drag from its dot to draw an arrow. Right-click it (or More\u2026) to change or remove it.';
   } else if (n) msg = NAME[n.kind] + ' selected.' + (n.kind === 'start' ? ' Drag from its dot to the first step.' : '');
@@ -756,7 +756,7 @@ function resetRun() { stopTimer(); run = null; auto = false; }
 function allIds() { return TABS.map(function (t) { return t.S.nodes.map(function (n) { return n.id; }); }); }      // runIds[tab][shape number] -> the shape's id
 function runNode(box, at) { return TABS[tabOf(box)] ? TABS[tabOf(box)].S.nodes[at] : null; }
 /* the name of a shape for a message, saying which box it is in when that is not the tab being shown */
-function runLabel(box, at) { var n = runNode(box, at), t = tabOf(box); return n ? label(n) + (t !== cur || t ? (t ? ' in ' + (TABS[t].name || 'a box') : ' in the main chart') : '') : 'a shape'; }
+function runLabel(box, at) { var n = runNode(box, at), t = tabOf(box); return n ? label(n) + (t !== cur || t ? (t ? ' in ' + (TABS[t].name || 'a function') : ' in the main chart') : '') : 'a shape'; }
 /* show the tab the run is in, and bring its shape into view */
 function followRun() {
   var box = run.error ? run.error.box : run.box, at = run.error ? run.error.node : run.at, t = tabOf(box);
@@ -841,7 +841,7 @@ function renderSide() {
     var top = k === frames.length - 1;
     if (frames.length > 1) {
       var hr = document.createElement('tr'), th = document.createElement('th');
-      th.colSpan = 2; th.textContent = (f.box === null ? 'Main chart' : (TABS[tabOf(f.box)] && TABS[tabOf(f.box)].name) || 'a box') + (top ? '' : ' (waiting)');
+      th.colSpan = 2; th.textContent = (f.box === null ? 'Main chart' : (TABS[tabOf(f.box)] && TABS[tabOf(f.box)].name) || 'a function') + (top ? '' : ' (waiting)');
       hr.className = 'frame' + (top ? ' top' : ''); hr.appendChild(th); vars.appendChild(hr); shown++;
     }
     f.names.forEach(function (name) {
@@ -861,12 +861,12 @@ function renderSide() {
   var list = $('checks'); list.textContent = '';
   problems.forEach(function (p) {
     var t = tabOf(p.box), tab = TABS[t], li = document.createElement('li'), n = p.node === null || !tab ? null : tab.S.nodes[p.node];
-    var where = t ? 'In ' + ((tab && tab.name) || 'a box with no name') + ': ' : TABS.length > 1 ? 'In the main chart: ' : '';
+    var where = t ? 'In ' + ((tab && tab.name) || 'a function with no name') + ': ' : TABS.length > 1 ? 'In the main chart: ' : '';
     var b = document.createElement(n || t !== cur ? 'button' : 'div'), h = document.createElement('b');
     if (n) { h.textContent = (t !== cur ? where : '') + label(n); b.appendChild(h); b.appendChild(document.createTextNode(p.msg)); }
     else { b.className = b.tagName === 'DIV' ? 'plain' : ''; b.textContent = (t !== cur || t ? where : '') + p.msg; }
     if (b.tagName === 'BUTTON') {
-      b.title = t !== cur ? 'Go to this ' + (t ? 'box' : 'chart') : 'Show this shape';
+      b.title = t !== cur ? 'Go to this ' + (t ? 'function' : 'chart') : 'Show this shape';
       b.onclick = function () { if (t !== cur) switchTab(t); if (n) { sel = { type: 'node', id: n.id }; render(); reveal(n.id); } };
     }
     li.appendChild(b); list.appendChild(li);
@@ -937,8 +937,8 @@ var HINT = {
   decision: 'A yes/no question, such as <code>n mod 2 = 0</code> or <code>a &gt;= b</code>. Combine with <code>and</code>, <code>or</code>, <code>not</code>.'
 };
 var BOXHINT = {
-  start: 'What this box is <b>given</b>, as names: <code>a, b</code>. Whoever calls the box hands it one value for each name. Leave this empty if it is given nothing.',
-  end: 'The one <b>result</b> this box gives back: a value or a calculation, such as <code>total</code> or <code>a + b</code>. Leave this empty if it gives nothing back.'
+  start: 'What this function is <b>given</b>, as names: <code>a, b</code>. Whoever calls the function hands it one value for each name. Leave this empty if it is given nothing.',
+  end: 'The one <b>result</b> this function gives back: a value or a calculation, such as <code>total</code> or <code>a + b</code>. Leave this empty if it gives nothing back.'
 };
 function placeHint(html, cx, top, width) {
   var hint = $('edHint');
@@ -1110,14 +1110,14 @@ function renderTabs() {
     b.setAttribute('role', 'tab'); b.setAttribute('aria-selected', i === cur ? 'true' : 'false');
     b.className = (i ? '' : 'main') + (i === cur ? ' on' : '') + (bad ? ' prob' : '') + (i === runTab ? ' run' : '');
     b.textContent = i ? (t.name || '(no name)') : 'Main chart';
-    b.title = i ? (t.desc || 'A function box') + (bad ? ' — has something to fix' : '') : 'The chart that runs first' + (bad ? ' — has something to fix' : '');
+    b.title = i ? (t.desc || 'A function') + (bad ? ' — has something to fix' : '') : 'The chart that runs first' + (bad ? ' — has something to fix' : '');
     b.onclick = function () { switchTab(i); };
     bar.appendChild(b);
   });
   if (!readOnly && TABS.length - 1 < LIMITS.boxes) {
     var add = document.createElement('button');
-    add.className = 'add'; add.textContent = '+ Box';
-    add.title = 'Add a function box: a small chart of its own that other charts can call by name';
+    add.className = 'add'; add.textContent = '+ Function';
+    add.title = 'Add a function: a small chart of its own that other charts can call by name';
     add.onclick = addBox; bar.appendChild(add);
   }
   $('boxBar').hidden = !box;
@@ -1126,14 +1126,14 @@ function renderTabs() {
   if (document.activeElement !== name) name.value = box.name;
   if (document.activeElement !== desc) desc.value = box.desc;
   name.disabled = desc.disabled = readOnly;
-  name.className = nameBad ? 'bad' : ''; name.title = nameBad ? nameBad.msg : 'What other charts call this box by: letters, digits and _';
+  name.className = nameBad ? 'bad' : ''; name.title = nameBad ? nameBad.msg : 'What other charts call this function by: letters, digits and _';
 }
 function addBox() {
   if (readOnly || TABS.length - 1 >= LIMITS.boxes) return;
   closeEditor(true);
   var k = TABS.length, used = {}; TABS.forEach(function (t) { used[t.name] = 1; });
-  while (used['box' + k]) k++;
-  TABS.push({ name: 'box' + k, desc: '', S: stateFrom(NEW_CHART) });
+  while (used['function' + k]) k++;
+  TABS.push({ name: 'function' + k, desc: '', S: stateFrom(NEW_CHART) });
   cur = TABS.length - 1; S = TABS[cur].S; sel = null; also = { of: null, ids: [] };
   commit(); homeView();
   $('boxName').focus(); $('boxName').select();
@@ -1147,7 +1147,7 @@ $('boxDesc').addEventListener('keydown', function (ev) { if (ev.key === 'Enter')
 $('boxDel').onclick = function () {
   if (cur === 0 || readOnly) return;
   var t = TABS[cur];
-  if (t.S.nodes.length > 2 && !confirm('Delete the box ' + (t.name || '(no name)') + ' and its ' + t.S.nodes.length + ' shapes? (You can undo this.)')) return;
+  if (t.S.nodes.length > 2 && !confirm('Delete the function ' + (t.name || '(no name)') + ' and its ' + t.S.nodes.length + ' shapes? (You can undo this.)')) return;
   closeEditor(false); TABS.splice(cur, 1);
   cur = 0; S = TABS[0].S; sel = null; also = { of: null, ids: [] };
   commit(); homeView();
@@ -1218,7 +1218,7 @@ function openShapeMenu(id, cx, cy) {
     return;
   }
   sel = { type: 'node', id: id }; also = { of: null, ids: [] }; render();
-  if (n.kind === 'start' || n.kind === 'end') items.push({ label: cur ? (n.kind === 'start' ? 'Edit what the box is given' : 'Edit the box\u2019s result') : 'What ' + NAME[n.kind] + ' is for', run: function () { openEditor(id); } });
+  if (n.kind === 'start' || n.kind === 'end') items.push({ label: cur ? (n.kind === 'start' ? 'Edit what the function is given' : 'Edit the function\u2019s result') : 'What ' + NAME[n.kind] + ' is for', run: function () { openEditor(id); } });
   else {
     items.push({ label: 'Edit its text', note: 'The same as double-clicking it', run: function () { openEditor(id); } }, null);
     ['input', 'output', 'process', 'decision'].forEach(function (kind) {
@@ -1488,15 +1488,15 @@ function openFprg(text, fileName) {
   var c = r.chart, notes = r.notes.slice(), long = 0;
   var tooBig = [{ name: 'main program', nodes: c.nodes }].concat(c.boxes.map(function (b) { return { name: 'function ' + b.name, nodes: b.nodes }; })).filter(function (x) { return x.nodes.length > LIMITS.nodes; })[0];
   var all = c.nodes.length + c.boxes.reduce(function (n, b) { return n + b.nodes.length; }, 0);
-  if (tooBig) { importNote('Could not open ' + fileName + '.', ['Its ' + tooBig.name + ' needs ' + tooBig.nodes.length + ' shapes; a chart or box here holds at most ' + LIMITS.nodes + '.'], true); return; }
-  if (c.boxes.length > LIMITS.boxes) { importNote('Could not open ' + fileName + '.', ['It has ' + c.boxes.length + ' functions besides its main program; a chart here holds at most ' + LIMITS.boxes + ' boxes.'], true); return; }
+  if (tooBig) { importNote('Could not open ' + fileName + '.', ['Its ' + tooBig.name + ' needs ' + tooBig.nodes.length + ' shapes; a chart or function here holds at most ' + LIMITS.nodes + '.'], true); return; }
+  if (c.boxes.length > LIMITS.boxes) { importNote('Could not open ' + fileName + '.', ['It has ' + c.boxes.length + ' functions besides its main program; a chart here holds at most ' + LIMITS.boxes + ' functions.'], true); return; }
   if (all > LIMITS.allNodes) { importNote('Could not open ' + fileName + '.', ['It needs ' + all + ' shapes altogether; the most here is ' + LIMITS.allNodes + '.'], true); return; }
   var every = [c].concat(c.boxes);
   if (noDecision && every.some(function (x) { return x.nodes.some(function (n) { return n.kind === 'decision'; }); })) { importNote('Could not open ' + fileName + '.', ['This exercise does not use Decision shapes, and the program has some.'], true); return; }
   if ((totalNodes() > 2 || S.edges.length || TABS.length > 1) && !confirm('Replace the chart on the canvas with the program in ' + fileName + '? (You can undo this.)')) return;
   every.forEach(function (x) { x.nodes.forEach(function (n) { if (n.text.length > LIMITS.nodeText) long++; }); });
   if (long) notes.push(long + (long === 1 ? ' shape had' : ' shapes had') + ' more than ' + LIMITS.nodeText + ' characters of text and was cut short.');
-  if (c.boxes.length) notes.unshift((c.boxes.length === 1 ? 'Its function ' : 'Its ' + c.boxes.length + ' functions (') + c.boxes.map(function (b) { return b.name; }).join(', ') + (c.boxes.length === 1 ? ' came in as a box, on its own tab.' : ') came in as boxes, each on its own tab.'));
+  if (c.boxes.length) notes.unshift((c.boxes.length === 1 ? 'Its function ' : 'Its ' + c.boxes.length + ' functions (') + c.boxes.map(function (b) { return b.name; }).join(', ') + (c.boxes.length === 1 ? ' came in on its own tab.' : ') came in, each on its own tab.'));
   closeEditor(false); resetRun(); testRes = null;
   fromChart(c); sel = null; also = { of: null, ids: [] };
   commit(); zoomFit();
@@ -1678,7 +1678,7 @@ function renderSummary() {
   row('First opened', a ? a.toLocaleString() : 'not recorded');
   row('Submitted', b ? b.toLocaleString() : 'not recorded');
   row('Time between', a && b && b >= a ? span(b - a) : 'not known');
-  row('Shapes', String(totalNodes()) + (TABS.length > 1 ? ' (' + TABS[0].S.nodes.length + ' in the main chart, the rest in ' + (TABS.length - 1) + (TABS.length === 2 ? ' box: ' : ' boxes: ') + TABS.slice(1).map(function (t) { return t.name || '(no name)'; }).join(', ') + ')' : ''));
+  row('Shapes', String(totalNodes()) + (TABS.length > 1 ? ' (' + TABS[0].S.nodes.length + ' in the main chart, the rest in ' + (TABS.length - 1) + (TABS.length === 2 ? ' function: ' : ' functions: ') + TABS.slice(1).map(function (t) { return t.name || '(no name)'; }).join(', ') + ')' : ''));
   if (problems.length) row('Checks', problems.length + (problems.length === 1 ? ' problem' : ' problems') + ' (listed at the right); the chart cannot run', 'warn');
   else row('Checks', 'nothing to fix', 'good');
   if (PROMPT && PROMPT.tests.length) {

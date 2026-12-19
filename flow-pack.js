@@ -90,12 +90,12 @@ function textToChart(text) {
    has to hold work in progress.                                             */
 function programToText(chart) {
   var boxes = chart.boxes || [], count = (chart.nodes || []).length;
-  if (boxes.length > LIMITS.boxes) fail('A chart can have at most ' + LIMITS.boxes + ' boxes.');
+  if (boxes.length > LIMITS.boxes) fail('A chart can have at most ' + LIMITS.boxes + ' functions.');
   var parts = [chartToText(chart)].concat(boxes.map(function (b) {
     count += (b.nodes || []).length;
-    return clean(b.name, LIMITS.boxName, 'The name of a box').replace(/\n/g, ' ') + ITEM + clean(b.desc, LIMITS.boxDesc, 'The description of a box').replace(/\n/g, ' ') + HALF + chartToText(b);
+    return clean(b.name, LIMITS.boxName, 'The name of a function').replace(/\n/g, ' ') + ITEM + clean(b.desc, LIMITS.boxDesc, 'The description of a function').replace(/\n/g, ' ') + HALF + chartToText(b);
   }));
-  if (count > LIMITS.allNodes) fail('A chart and its boxes can have at most ' + LIMITS.allNodes + ' shapes altogether.');
+  if (count > LIMITS.allNodes) fail('A chart and its functions can have at most ' + LIMITS.allNodes + ' shapes altogether.');
   return parts.join(PART);
 }
 function textToProgram(text) {
