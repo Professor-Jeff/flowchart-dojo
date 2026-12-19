@@ -157,7 +157,7 @@
   #summary td { padding: .12rem 0; }
   #summary .good { color: var(--ok); font-weight: 600; } #summary .warn { color: var(--bad); font-weight: 600; }
   .fb.bad { background: #fff1f0; border: 1px solid #f1c0bb; color: var(--bad); border-radius: 8px; padding: .5rem .7rem; margin-bottom: .6rem; }
-  body.ro #fprgBtn, body.demo #fprgBtn, body.ro #importNote, body.demo #importNote { display: none !important; }
+  body.ro #moreBtn, body.demo #moreBtn, body.ro #fprgBtn, body.demo #fprgBtn, body.ro #importNote, body.demo #importNote { display: none !important; }
   body.ro #palette, body.ro #undoBtn, body.ro #redoBtn, body.ro #editBtn, body.ro #delBtn, body.ro #resetBtn, body.ro #submitBtn, body.ro #canvasCard .sep,
   body.ro details.help, body.ro #status, body.ro #howTo, body.ro #pickBar, body.ro .handle, body.ro #clearWrap { display: none !important; }
   body.ro .work { grid-template-columns: minmax(0, 1fr) 17.5rem; }
@@ -291,6 +291,7 @@
         <span class="sep"></span>
         <button id="editBtn" title="Type in the selected shape (Enter, or double-click it)">Edit text</button>
         <button id="delBtn" title="Delete the selected shape or arrow (Delete key)">Delete</button>
+        <button id="moreBtn" title="What can be done with the selected shape or arrow. The same menu opens with a right-click, or a long press on a touch screen.">More…</button>
         <span class="grow"></span>
         <span class="meta" id="count"></span>
         <span class="zoom" role="group" aria-label="Zoom">
@@ -335,6 +336,7 @@
           <tr><td><b>Negatives</b></td><td><code>div</code> rounds down and <code>mod</code> takes the sign of the divisor: -7 div 3 is -3 and -7 mod 3 is 2 (as in Python; C++ gives -2 and -1).</td></tr>
           <tr><td><b>Keys</b></td><td>Delete removes the selection, Enter edits, arrow keys nudge a shape, ⌘Z / Ctrl+Z undoes.</td></tr>
           <tr><td><b>Build in place</b></td><td>Right-click an arrow (or double-click it) to put a shape on it, already wired in. <b>If</b> and <b>Loop</b> put in the whole pattern.</td></tr>
+          <tr><td><b>Shape menu</b></td><td>Right-click a shape to change what kind it is, or to delete it and join the arrows round it. The same menu: the <b>More…</b> button, a long press on a touch screen, or the menu key.</td></tr>
           <tr><td><b>Selecting</b></td><td>Drag across the empty background to draw a box round shapes. ⌘A / Ctrl+A selects every shape; Shift-click adds a shape or takes it out. Selected shapes move, nudge and delete together.</td></tr>
           <tr><td><b>View</b></td><td>Hold the space bar and drag to move the view around (or drag with the middle mouse button, or scroll). ⌘ / Ctrl with <code>+</code>, <code>-</code> or <code>0</code> zooms in, out or back to 100% (so does ⌘ / Ctrl with the scroll wheel, or a pinch on a trackpad). Shift+1 shows the whole chart, Shift+2 the selected shapes.</td></tr>
         </table>
@@ -644,7 +646,7 @@ function chrome() {
   var n = sel && sel.type === 'node' ? byId(sel.id) : null;
   var many = selIds().length;
   $('editBtn').disabled = !n || many > 1 || n.kind === 'start' || n.kind === 'end';
-  $('delBtn').disabled = !sel;
+  $('delBtn').disabled = !sel; $('moreBtn').disabled = !sel;
   $('zPct').textContent = Math.round(Z * 100) + '%'; $('zOut').disabled = Z <= ZMIN; $('zIn').disabled = Z >= ZMAX;
   $('zSel').disabled = !many; $('zFit').disabled = !S.nodes.length;
   $('count').textContent = S.nodes.length + ' of ' + LIMITS.nodes + ' shapes';
@@ -657,7 +659,7 @@ function chrome() {
     var r = n.text.trim() ? FLOW.parseNode(n.kind, n.text) : null;
     if (r && !r.ok) { msg = NAME[n.kind] + ': ' + r.msg; bad = true; }
     else if (!r) msg = 'This ' + NAME[n.kind] + ' is empty. Double-click it (or press Enter) to type in it.';
-    else msg = NAME[n.kind] + ' selected. Drag it to move it, drag from its dot to draw an arrow.';
+    else msg = NAME[n.kind] + ' selected. Drag it to move it, drag from its dot to draw an arrow. Right-click it (or More\u2026) to change or remove it.';
   } else if (n) msg = NAME[n.kind] + ' selected.' + (n.kind === 'start' ? ' Drag from its dot to the first step.' : '');
   else if (sel) msg = 'Arrow selected. Right-click it (or double-click) to put a shape in here. Delete removes it; drag from the dot again to point it somewhere else.';
   else if (full) msg = 'The chart is full (' + LIMITS.nodes + ' shapes).';
@@ -1010,25 +1012,24 @@ var INSERTS = [
   { what: 'loop', icon: 'decision', label: 'Loop', note: 'A Decision that repeats a step until the answer is no' }
 ];
 function closeMenu() { $('ctxMenu').hidden = true; }
-function openMenu(from, port, cx, cy) {
+/* showMenu(head, items, cx, cy): items are { label, note, icon (a kind of shape), run } or null for a line between groups */
+function showMenu(head, items, cx, cy) {
   var m = $('ctxMenu');
-  if (readOnly || !edgeOf(from, port)) return;
-  closeEditor(true);
-  sel = { type: 'edge', from: from, port: port }; render();
   m.textContent = '';
-  var head = document.createElement('div'); head.className = 'head'; head.textContent = 'Put in on this arrow'; m.appendChild(head);
-  INSERTS.forEach(function (it) {
-    if (!it) { m.appendChild(document.createElement('hr')); return; }
-    var kind = it.icon || it.what;
-    if (kind === 'decision' && noDecision) return;
-    var b = document.createElement('button'), icon = document.createElementNS(NS, 'svg'), text = document.createElement('span');
-    icon.setAttribute('viewBox', '-42 -17 84 34');
-    el('path', { d: shapePath(kind, kind === 'decision' ? 70 : 72, kind === 'decision' ? 30 : 26), 'class': 'shape' }, el('g', { 'class': 'node k-' + kind }, icon));
-    b.setAttribute('role', 'menuitem'); b.appendChild(icon);
+  var h = document.createElement('div'); h.className = 'head'; h.textContent = head; m.appendChild(h);
+  items.forEach(function (it) {
+    if (!it) { if (m.lastChild.tagName !== 'HR' && m.lastChild !== h) m.appendChild(document.createElement('hr')); return; }
+    var b = document.createElement('button'), text = document.createElement('span');
+    b.setAttribute('role', 'menuitem');
+    if (it.icon) {
+      var icon = document.createElementNS(NS, 'svg'); icon.setAttribute('viewBox', '-42 -17 84 34');
+      el('path', { d: shapePath(it.icon, it.icon === 'decision' ? 70 : 72, it.icon === 'decision' ? 30 : 26), 'class': 'shape' }, el('g', { 'class': 'node k-' + it.icon }, icon));
+      b.appendChild(icon);
+    }
     text.textContent = it.label;
     if (it.note) { var sm = document.createElement('small'); sm.textContent = it.note; text.appendChild(sm); }
     b.appendChild(text);
-    b.onclick = function () { closeMenu(); insertOnArrow(from, port, it.what); };
+    b.onclick = function () { closeMenu(); it.run(); };
     m.appendChild(b);
   });
   if (m.lastChild.tagName === 'HR') m.removeChild(m.lastChild);
@@ -1037,6 +1038,77 @@ function openMenu(from, port, cx, cy) {
   m.style.left = Math.max(4, Math.min(cx, innerWidth - r.width - 4)) + 'px';
   m.style.top = Math.max(4, Math.min(cy, innerHeight - r.height - 4)) + 'px';
   var first = m.querySelector('button'); if (first) first.focus({ preventScroll: true });
+}
+/* the menu on an arrow: what to put in on it */
+function openMenu(from, port, cx, cy) {
+  if (readOnly || !edgeOf(from, port)) return;
+  closeEditor(true);
+  sel = { type: 'edge', from: from, port: port }; render();
+  var items = INSERTS.map(function (it) {
+    if (!it) return null;
+    var kind = it.icon || it.what;
+    return kind === 'decision' && noDecision ? false : { label: it.label, note: it.note, icon: kind, run: function () { insertOnArrow(from, port, it.what); } };
+  }).filter(function (x) { return x !== false; });
+  items.push(null, { label: 'Delete this arrow', run: deleteSelection });
+  showMenu('Put in on this arrow', items, cx, cy);
+}
+/* the menu on a shape: change what kind it is, edit it, or take it out */
+function openShapeMenu(id, cx, cy) {
+  var n = byId(id);
+  if (readOnly || !n) return;
+  closeEditor(true);
+  var picked = selIds(), items = [];
+  if (picked.length > 1 && picked.indexOf(id) >= 0) {                  // one of several selected shapes: the menu is about all of them
+    render();
+    showMenu(picked.length + ' shapes selected', [{ label: 'Delete these ' + picked.length + ' shapes', run: deleteSelection }], cx, cy);
+    return;
+  }
+  sel = { type: 'node', id: id }; also = { of: null, ids: [] }; render();
+  if (n.kind === 'start' || n.kind === 'end') items.push({ label: 'What ' + NAME[n.kind] + ' is for', run: function () { openEditor(id); } });
+  else {
+    items.push({ label: 'Edit its text', note: 'The same as double-clicking it', run: function () { openEditor(id); } }, null);
+    ['input', 'output', 'process', 'decision'].forEach(function (kind) {
+      if (kind === n.kind || (kind === 'decision' && noDecision)) return;
+      items.push({ label: 'Change to ' + (kind === 'input' || kind === 'output' ? 'an ' : 'a ') + NAME[kind], icon: kind,
+        note: kind === 'decision' ? 'Its arrow becomes the yes arrow' : n.kind === 'decision' ? 'Keeps the yes arrow; the no arrow is removed' : '', run: function () { changeKind(id, kind); } });
+    });
+    items.push(null);
+    if (canJoin(id)) items.push({ label: 'Delete and join the arrows', note: 'What led here will lead to the next shape', run: function () { deleteAndJoin(id); } });
+  }
+  items.push({ label: 'Delete', note: n.kind === 'start' || n.kind === 'end' ? '' : 'Its arrows are removed with it', run: deleteSelection });
+  showMenu(label(n), items, cx, cy);
+}
+/* the shape stays where it is, with its text and every arrow that points at it. A Decision keeps its arrow as the yes arrow; anything made from a Decision keeps only the yes arrow. */
+function changeKind(id, kind) {
+  var n = byId(id);
+  if (!n || readOnly || n.kind === 'start' || n.kind === 'end' || !PORTS.hasOwnProperty(kind)) return;
+  n.kind = kind;
+  S.edges = S.edges.filter(function (e) { return e.from !== id || e.port < PORTS[kind]; });
+  if (kind === 'process') n.text = n.text.replace(/^([ \t]*[A-Za-z_][A-Za-z0-9_]*[ \t]*)<-/gm, '$1←');
+  sel = { type: 'node', id: id }; commit();
+}
+/* a shape with one way out can be lifted out of the chain, as long as something leads to it and the join would not make an arrow from a shape to itself */
+function canJoin(id) {
+  var n = byId(id), out = n && PORTS[n.kind] === 1 ? edgeOf(id, 0) : null;
+  return !!out && n.kind !== 'start' && S.edges.some(function (e) { return e.to === id && e.from !== out.to; });
+}
+function deleteAndJoin(id) {
+  if (readOnly || !canJoin(id)) return;
+  var next = edgeOf(id, 0).to;
+  S.edges.forEach(function (e) { if (e.to === id && e.from !== next) e.to = next; });
+  removeNode(id);                                  // takes the shape's own arrow, and any left pointing at it
+  sel = null; commit();
+}
+/* where on the screen a menu for the selection should open when no pointer said where (the More button, the menu key) */
+function openMenuForSelection(cx, cy) {
+  if (!sel) return;
+  if (sel.type === 'edge') {
+    var hitLine = svg.querySelector('.edgehit[data-edge="' + sel.from + ':' + sel.port + '"]'), r1 = hitLine ? hitLine.getBoundingClientRect() : null;
+    openMenu(sel.from, sel.port, cx !== undefined ? cx : r1 ? r1.left + r1.width / 2 : 0, cy !== undefined ? cy : r1 ? r1.top + r1.height / 2 : 0);
+  } else {
+    var g = svg.querySelector('g.node[data-node="' + sel.id + '"]'), r2 = g ? g.getBoundingClientRect() : null;
+    openShapeMenu(sel.id, cx !== undefined ? cx : r2 ? r2.left + r2.width / 2 : 0, cy !== undefined ? cy : r2 ? r2.bottom : 0);
+  }
 }
 /* cut the arrow from -> to and wire the new shape or pattern into the gap, moving the shapes below down when there is no room */
 function insertOnArrow(from, port, what) {
@@ -1067,13 +1139,36 @@ function insertOnArrow(from, port, what) {
   commit(); reveal(focus.id);
   openEditor(focus.id);
 }
+function menuAt(target, cx, cy) {                  // -> true if a menu was opened for what is under the pointer
+  var eg = target.closest ? target.closest('.edgehit') : null, ng = target.closest ? target.closest('g.node') : null;
+  if (readOnly || (!eg && !ng)) return false;
+  if (ng) openShapeMenu(Number(ng.getAttribute('data-node')), cx, cy);
+  else { var k = eg.getAttribute('data-edge').split(':'); openMenu(Number(k[0]), Number(k[1]), cx, cy); }
+  return true;
+}
 svg.addEventListener('contextmenu', function (ev) {
-  var eg = ev.target.closest ? ev.target.closest('.edgehit') : null;
-  if (!eg || readOnly) return;
-  ev.preventDefault();
-  var k = eg.getAttribute('data-edge').split(':');
-  openMenu(Number(k[0]), Number(k[1]), ev.clientX, ev.clientY);
+  if (!$('ctxMenu').hidden) { ev.preventDefault(); return; }         // a long press already opened it
+  if (menuAt(ev.target, ev.clientX, ev.clientY)) ev.preventDefault();
 });
+/* a finger or pen held still on a shape or an arrow opens the same menu (there is no right-click on a touch screen) */
+var pressTimer = null, pressAt = null;
+function pressOff() { if (pressTimer) { clearTimeout(pressTimer); pressTimer = null; } }
+svg.addEventListener('pointerdown', function (ev) {
+  pressOff();
+  if (ev.pointerType === 'mouse' || readOnly || ev.target.closest('.handle')) return;
+  var target = ev.target, cx = ev.clientX, cy = ev.clientY;
+  pressAt = { x: cx, y: cy };
+  pressTimer = setTimeout(function () {
+    pressTimer = null;
+    if (drag && drag.moved) return;
+    if (drag) { drag = null; }                    // the press was a hold, not the start of a move
+    lastTap.id = null;
+    menuAt(target, cx, cy);
+  }, 550);
+});
+svg.addEventListener('pointermove', function (ev) { if (pressTimer && pressAt && Math.abs(ev.clientX - pressAt.x) + Math.abs(ev.clientY - pressAt.y) > 8) pressOff(); });
+svg.addEventListener('pointerup', pressOff);
+svg.addEventListener('pointercancel', pressOff);
 document.addEventListener('pointerdown', function (ev) { if (!$('ctxMenu').hidden && !ev.target.closest('#ctxMenu')) closeMenu(); }, true);
 document.addEventListener('keydown', function (ev) { if (ev.key === 'Escape' && !$('ctxMenu').hidden) { closeMenu(); svg.focus({ preventScroll: true }); ev.stopPropagation(); } }, true);
 window.addEventListener('scroll', closeMenu, true);
@@ -1103,6 +1198,7 @@ document.addEventListener('keydown', function (ev) {
   if (mod && (k === 'z' || k === 'Z')) { ev.preventDefault(); if (ev.shiftKey) redo(); else undo(); return; }
   if (mod && (k === 'y' || k === 'Y')) { ev.preventDefault(); redo(); return; }
   if (mod || ev.altKey || tag === 'button' && (k === 'Enter' || k === ' ')) return;
+  if (k === 'ContextMenu' || (ev.shiftKey && k === 'F10')) { if (sel) { ev.preventDefault(); openMenuForSelection(); } return; }
   if (k === 'Delete' || k === 'Backspace') { if (sel) { ev.preventDefault(); deleteSelection(); } return; }
   if (k === 'Escape') { if (drag && drag.type !== 'pan') { var wasBox = drag.type === 'box'; drag = null; if (wasBox) { sel = null; render(); } else restore(last); } else { sel = null; render(); } return; }
   var n = sel && sel.type === 'node' ? byId(sel.id) : null;
@@ -1263,6 +1359,7 @@ window.FLOWOPEN = openFprg;      // for trying things in the console
 $('undoBtn').onclick = undo;
 $('redoBtn').onclick = redo;
 $('delBtn').onclick = deleteSelection;
+$('moreBtn').onclick = function (ev) { ev.stopPropagation(); var r = $('moreBtn').getBoundingClientRect(); openMenuForSelection(r.left, r.bottom + 4); };
 $('editBtn').onclick = function () { if (sel && sel.type === 'node') openEditor(sel.id); };
 $('resetBtn').onclick = function () {
   if (!confirm('Clear the canvas and start over? (You can still undo this.)')) return;

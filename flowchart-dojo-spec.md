@@ -463,6 +463,36 @@ BUILD IN PLACE (as built)
 - With "no Decision" set on an assignment, the menu offers only Input,
   Output and Process.
 
+THE MENU ON A SHAPE (as built)
+------------------------------
+- Right-clicking a shape opens a menu for it. The same menu opens from
+  the More... button in the toolbar (for whatever is selected), from a
+  long press with a finger or pen, and from the keyboard's menu key or
+  Shift+F10. Arrows have their own menu the same four ways (see BUILD
+  IN PLACE); it also offers "Delete this arrow".
+- On an Input, Output, Process or Decision:
+    Edit its text          the same as double-clicking
+    Change to ...          any of the other three kinds. The shape keeps
+                           its place, its text and every arrow pointing
+                           at it. Made into a Decision, its arrow becomes
+                           the yes arrow and the no arrow is left to
+                           draw. Made from a Decision, it keeps the yes
+                           arrow and the no arrow is removed.
+    Delete and join the    the shape is taken out and whatever led to it
+    arrows                 leads to the shape it pointed to. Offered only
+                           when the shape has one arrow out, something
+                           leads to it, and the join would not make an
+                           arrow from a shape to itself (so never on a
+                           Decision).
+    Delete                 as before: its arrows go with it
+- Text is never thrown away when the kind changes. If it no longer
+  suits the new kind, the usual marking and Checks message say so.
+- Start and End cannot be changed: their menu has only what the shape
+  is for, and Delete.
+- With several shapes selected, the menu on one of them offers to
+  delete them all. ("Box these shapes" will go here.)
+- Every action is one undo.
+
 OPENING A FLOWGORITHM FILE (as built)
 -------------------------------------
 - "Open Flowgorithm file..." in the canvas toolbar reads a .fprg file
