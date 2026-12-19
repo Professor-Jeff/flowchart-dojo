@@ -74,6 +74,24 @@
   #importNote.bad { border-color: #f1c0bb; background: #fff1f0; color: var(--bad); }
   #importNote ul { margin: .3rem 0 0; padding-left: 1.2rem; }
   #importNote button { position: absolute; right: .3rem; top: .3rem; border: 0; background: none; font-size: 1.1rem; line-height: 1; padding: .2rem .45rem; }
+  /* tabs: the main chart and one for each function box */
+  #tabs { display: flex; flex-wrap: wrap; gap: .25rem; margin: -.1rem 0 .55rem; border-bottom: 1px solid var(--line); }
+  #tabs button { border-radius: 7px 7px 0 0; border-bottom: 0; margin-bottom: -1px; background: #eef1f4; font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: .88rem; }
+  #tabs button.main { font-family: inherit; }
+  #tabs button.on { background: #fff; font-weight: 700; border-bottom: 1px solid #fff; }
+  #tabs button.prob::after { content: ' \25cf'; color: var(--bad); }
+  #tabs button.run { box-shadow: inset 0 -3px 0 var(--ok); }
+  #tabs button.add { background: none; border-style: dashed; font-family: inherit; color: var(--muted); }
+  #boxBar label { font-size: .88rem; display: flex; gap: .35rem; align-items: center; }
+  #boxBar label.grow { flex: 1 1 14rem; }
+  #boxBar input { font: inherit; font-size: .92rem; padding: .28rem .4rem; border: 1px solid #b6bec8; border-radius: 6px; }
+  #boxName { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace !important; }
+  #boxName.bad { border-color: var(--bad); outline: 2px solid #f5c2bd; }
+  #boxDesc { flex: 1; min-width: 6rem; }
+  body.demo #tabs.only, body.ro #tabs.only, body.ro #boxDel, body.demo #boxDel { display: none !important; }
+  .node.waiting .shape { stroke: var(--ok); stroke-width: 3; stroke-dasharray: 7 4; }
+  #vars tr.frame th { text-align: left; font: 600 .8rem system-ui, sans-serif; color: var(--muted); padding-top: .35rem; }
+  #vars tr.frame.top th { color: var(--ok); }
   /* the menu that comes up on an arrow: build in place */
   #ctxMenu { position: fixed; z-index: 25; display: flex; flex-direction: column; min-width: 15rem; max-width: 90vw; background: #fff; border: 1px solid var(--line); border-radius: 8px; box-shadow: 0 6px 22px rgba(0,0,0,.2); padding: .25rem; }
   #ctxMenu .head { font-size: .78rem; color: var(--muted); padding: .25rem .55rem .15rem; }
@@ -285,6 +303,12 @@
     </aside>
 
     <section class="card" id="canvasCard">
+      <div id="tabs" role="tablist" aria-label="The main chart and its function boxes"></div>
+      <div id="boxBar" class="bar" hidden>
+        <label>Name <input type="text" id="boxName" maxlength="30" size="12" autocomplete="off" autocapitalize="off" spellcheck="false" title="What other charts call this box by: letters, digits and _"></label>
+        <label class="grow">What it does <input type="text" id="boxDesc" maxlength="120" autocomplete="off" placeholder="Given …, gives back …" title="One line saying what the box is given and what it gives back"></label>
+        <button id="boxDel" title="Remove this box and everything in it">Delete this box</button>
+      </div>
       <div class="bar">
         <button id="undoBtn" title="Undo (⌘Z / Ctrl+Z)">↶ Undo</button>
         <button id="redoBtn" title="Redo (⇧⌘Z / Ctrl+Y)">↷ Redo</button>
@@ -336,6 +360,7 @@
           <tr><td><b>Negatives</b></td><td><code>div</code> rounds down and <code>mod</code> takes the sign of the divisor: -7 div 3 is -3 and -7 mod 3 is 2 (as in Python; C++ gives -2 and -1).</td></tr>
           <tr><td><b>Keys</b></td><td>Delete removes the selection, Enter edits, arrow keys nudge a shape, ⌘Z / Ctrl+Z undoes.</td></tr>
           <tr><td><b>Build in place</b></td><td>Right-click an arrow (or double-click it) to put a shape on it, already wired in. <b>If</b> and <b>Loop</b> put in the whole pattern.</td></tr>
+          <tr><td><b>Boxes</b></td><td><b>+ Box</b> adds a function box on its own tab: a small chart with a name. Its Start lists what it is <i>given</i> (<code>a, b</code>) and its End says its one <i>result</i> (<code>a + b</code>). Call it by name wherever a value goes: <code>m ← max2(x, y)</code>. A box that gives nothing back is called on a line of its own in a Process.</td></tr>
           <tr><td><b>Shape menu</b></td><td>Right-click a shape to change what kind it is, or to delete it and join the arrows round it. The same menu: the <b>More…</b> button, a long press on a touch screen, or the menu key.</td></tr>
           <tr><td><b>Selecting</b></td><td>Drag across the empty background to draw a box round shapes. ⌘A / Ctrl+A selects every shape; Shift-click adds a shape or takes it out. Selected shapes move, nudge and delete together.</td></tr>
           <tr><td><b>View</b></td><td>Hold the space bar and drag to move the view around (or drag with the middle mouse button, or scroll). ⌘ / Ctrl with <code>+</code>, <code>-</code> or <code>0</code> zooms in, out or back to 100% (so does ⌘ / Ctrl with the scroll wheel, or a pinch on a trackpad). Shift+1 shows the whole chart, Shift+2 the selected shapes.</td></tr>
@@ -450,33 +475,62 @@ function removeNode(id) {
   S.nodes = S.nodes.filter(function (n) { return n.id !== id; });
   S.edges = S.edges.filter(function (e) { return e.from !== id && e.to !== id; });
 }
-function toChart() {
-  var at = {}; S.nodes.forEach(function (n, i) { at[n.id] = i; });
-  return { nodes: S.nodes.map(function (n) { return { kind: n.kind, text: n.text, x: n.x, y: n.y }; }),
-    edges: S.edges.map(function (e) { return { from: at[e.from], port: e.port, to: at[e.to] }; }) };
+/* The page holds one main chart and any number of function boxes, each on its own tab.
+   TABS[0] is the main chart and the rest are boxes; S is always the chart on the tab being shown (TABS[cur].S). */
+var TABS = [{ name: '', desc: '', S: S }], cur = 0;
+function tabOf(box) { return box === null || box === undefined ? 0 : box + 1; }      // the engine numbers boxes from 0 and calls the main chart null
+function tidy(v, max) { return String(v === undefined || v === null ? '' : v).replace(/\s+/g, ' ').trim().slice(0, max); }
+function plain(st) {
+  var at = {}; st.nodes.forEach(function (n, i) { at[n.id] = i; });
+  return { nodes: st.nodes.map(function (n) { return { kind: n.kind, text: n.text, x: n.x, y: n.y }; }),
+    edges: st.edges.map(function (e) { return { from: at[e.from], port: e.port, to: at[e.to] }; }) };
 }
-function fromChart(c) {
+/* toChart(): everything, in the numbered form: the main chart, with a boxes list when there are boxes. viewChart(): only the tab being shown. */
+function toChart() {
+  var c = plain(TABS[0].S);
+  if (TABS.length > 1) c.boxes = TABS.slice(1).map(function (t) { var b = plain(t.S); return { name: t.name, desc: t.desc, nodes: b.nodes, edges: b.edges }; });
+  return c;
+}
+function viewChart() { return plain(S); }
+function stateFrom(c) {
+  var keep = S, made;
   S = { nodes: [], edges: [], nextId: 1 };
   (c.nodes || []).slice(0, LIMITS.nodes).forEach(function (n) { if (PORTS.hasOwnProperty(n.kind)) addNode(n.kind, n.x, n.y, String(n.text || '').slice(0, LIMITS.nodeText)); else addNode('process', n.x, n.y, ''); });
   (c.edges || []).forEach(function (e) {
     var f = S.nodes[e.from], t = S.nodes[e.to];
     if (f && t && t.kind !== 'start' && e.port >= 0 && e.port < PORTS[f.kind]) setEdge(f.id, e.port, t.id);
   });
+  made = S; S = keep;
+  return made;
 }
-function blank() { S = { nodes: [], edges: [], nextId: 1 }; addNode('start', 14, 2); addNode('end', 14, 14); }
+function fromChart(c) {
+  TABS = [{ name: '', desc: '', S: stateFrom(c) }].concat((c.boxes || []).slice(0, LIMITS.boxes).map(function (b) {
+    return { name: tidy(b.name, LIMITS.boxName), desc: tidy(b.desc, LIMITS.boxDesc), S: stateFrom(b) };
+  }));
+  cur = 0; S = TABS[0].S;
+}
+var NEW_CHART = { nodes: [{ kind: 'start', text: '', x: 14, y: 2 }, { kind: 'end', text: '', x: 14, y: 14 }], edges: [] };
+function blank() { fromChart(NEW_CHART); }
+function totalNodes() { return TABS.reduce(function (n, t) { return n + t.S.nodes.length; }, 0); }
+function eachTab(fn) { TABS.forEach(function (t, i) { S = t.S; fn(i); }); S = TABS[cur].S; }      // run fn with each chart in turn as S
 
 /* ================= undo, redo, saved work ================= */
-var undoStack = [], redoStack = [], last = '';
-function snap() { return JSON.stringify(S); }
+var undoStack = [], redoStack = [], last = '', lastSig = '';
+function snap() { return JSON.stringify({ cur: cur, tabs: TABS }); }      // everything, and which tab was showing
+function docSig() { return JSON.stringify(TABS); }                        // the charts alone: changing tab is not a change to them
+function mark() { last = snap(); lastSig = docSig(); }
 function save() { if (readOnly) return; try { localStorage.setItem(workKey, JSON.stringify(toChart())); } catch (e) {} }
 /* call after every finished change */
 function commit() {
-  var now = snap();
-  if (now !== last) { undoStack.push(last); if (undoStack.length > 300) undoStack.shift(); redoStack = []; last = now; save(); }
+  var now = docSig();
+  if (now !== lastSig) { undoStack.push(last); if (undoStack.length > 300) undoStack.shift(); redoStack = []; save(); }
+  mark();
   render();
 }
 function restore(str) {
-  S = JSON.parse(str); last = str;
+  var d = JSON.parse(str);
+  TABS = d.tabs; cur = clamp(d.cur, 0, TABS.length - 1); S = TABS[cur].S;      // back on the tab where the change was made
+  mark();
   if (sel && sel.type === 'node' && !byId(sel.id)) sel = null;
   if (sel && sel.type === 'edge' && !edgeOf(sel.from, sel.port)) sel = null;
   save(); render();
@@ -497,7 +551,17 @@ function wrap(line, max) {
 var PLACEHOLDER = { input: 'variable name', output: 'what to write', process: 'set a variable', decision: 'yes/no question' };
 function geom(n) {
   var g = { lines: [], empty: false, cap: 0 };
-  if (n.kind === 'start' || n.kind === 'end') { g.lines = [NAME[n.kind]]; g.w = 96; g.h = 36; return g; }
+  if (n.kind === 'start' || n.kind === 'end') {
+    g.lines = [NAME[n.kind]]; g.w = 96; g.h = 36;
+    if (cur > 0) {                       // in a box, Start says what it is given and End what it gives back
+      var t0 = n.text.trim().replace(/\s+/g, ' '), more = t0 ? wrap((n.kind === 'start' ? 'given: ' : 'result: ') + t0, 30) : [n.kind === 'start' ? 'given nothing' : 'no result'], wide = 0;
+      if (!t0) g.dimFrom = 1;
+      g.lines = g.lines.concat(more);
+      g.lines.forEach(function (l) { wide = Math.max(wide, meter.measureText(l).width); });
+      g.w = Math.ceil(Math.max(120, wide + 48) / 2) * 2; g.h = 22 + g.lines.length * LH;
+    }
+    return g;
+  }
   if (!n.text.trim()) { g.lines = [PLACEHOLDER[n.kind]]; g.empty = true; }
   else n.text.split('\n').forEach(function (l) { g.lines = g.lines.concat(wrap(l, n.kind === 'decision' ? 20 : 30)); });
   var tw = 0; g.lines.forEach(function (l) { tw = Math.max(tw, meter.measureText(l).width); });
@@ -583,10 +647,14 @@ function el(name, attrs, parent, text) {
 function render() {
   if (run && logicSig() !== runSig) resetRun();     // the chart changed under a run: start again
   if (testRes && logicSig() !== testSig) testRes = null;
-  if (linkSnap && snap() !== linkSnap) { linkSnap = ''; $('linkArea').hidden = true; }   // the chart changed: that link is out of date
-  problems = FLOW.check(toChart(), { noDecision: noDecision });
-  var nowId = run && run.status !== 'error' && run.at !== null ? runIds[run.at] : null, errId = run && run.error ? runIds[run.error.node] : null;
-  var took = run && run.lastEdge ? runIds[run.lastEdge.from] + ':' + run.lastEdge.port : null;
+  if (linkSnap && docSig() !== linkSnap) { linkSnap = ''; $('linkArea').hidden = true; }   // the chart changed: that link is out of date
+  var comp = FLOW.compile(toChart(), { noDecision: noDecision });
+  problems = comp.problems; SIGS = comp.sigs;
+  /* a run is shown on whichever tab it is in: the shape about to run, the arrow just taken, and (dashed) a shape waiting for a box it called */
+  var ids = runIds[cur] || [], waitIds = {};
+  var nowId = run && run.status !== 'error' && run.at !== null && tabOf(run.box) === cur ? ids[run.at] : null, errId = run && run.error && tabOf(run.error.box) === cur ? ids[run.error.node] : null;
+  var took = run && run.lastEdge && tabOf(run.lastEdge.box) === cur ? ids[run.lastEdge.from] + ':' + run.lastEdge.port : null;
+  if (run) run.frames().slice(0, -1).forEach(function (f) { if (tabOf(f.box) === cur) waitIds[ids[f.at]] = true; });
   var G = {}, maxX = 0, maxY = 0;
   S.nodes.forEach(function (n) { var g = G[n.id] = geom(n); maxX = Math.max(maxX, n.x * CELL + g.w / 2); maxY = Math.max(maxY, n.y * CELL + g.h / 2); });
   var W = Math.max((scroller.clientWidth - 2) / Z, maxX + 240) + PADX, H = Math.max((scroller.clientHeight - 2) / Z, maxY + 240) + PADY, picked = selIds();      // the usable area, plus room to the right and below
@@ -615,13 +683,13 @@ function render() {
   });
 
   S.nodes.forEach(function (n) {
-    var g = G[n.id], bad = n.kind !== 'start' && n.kind !== 'end' && !g.empty && !FLOW.parseNode(n.kind, n.text).ok;
-    var cls = 'node k-' + n.kind + (picked.indexOf(n.id) >= 0 ? ' sel' : '') + (bad ? ' bad' : '') + (drag && drag.type === 'wire' && drag.over === n.id ? ' target' : '') + (n.id === errId ? ' err' : n.id === nowId ? ' now' : '');
+    var ends = n.kind === 'start' || n.kind === 'end', g = G[n.id], bad = (ends ? cur > 0 && !!n.text.trim() : !g.empty) && !FLOW.parseNode(n.kind, n.text, ctxNow()).ok;
+    var cls = 'node k-' + n.kind + (picked.indexOf(n.id) >= 0 ? ' sel' : '') + (bad ? ' bad' : '') + (drag && drag.type === 'wire' && drag.over === n.id ? ' target' : '') + (n.id === errId ? ' err' : n.id === nowId ? ' now' : waitIds[n.id] ? ' waiting' : '');
     var grp = el('g', { 'class': cls, 'data-node': n.id, transform: 'translate(' + n.x * CELL + ',' + n.y * CELL + ')' }, gNodes);
     el('path', { d: shapePath(n.kind, g.w, g.h), 'class': 'shape' }, grp);
     if (g.cap) el('text', { x: 0, y: -g.h / 2 + 13, 'text-anchor': 'middle', 'class': 'cap' }, grp, n.kind === 'input' ? 'INPUT' : 'OUTPUT');
     var top = -(g.lines.length * LH) / 2 + g.cap / 2 + 12.5;
-    g.lines.forEach(function (l, i) { el('text', { x: 0, y: top + i * LH, 'text-anchor': 'middle', 'class': g.empty ? 'ph' : '' }, grp, l); });
+    g.lines.forEach(function (l, i) { el('text', { x: 0, y: top + i * LH, 'text-anchor': 'middle', 'class': g.empty || (g.dimFrom !== undefined && i >= g.dimFrom) ? 'ph' : '' }, grp, l); });
     for (var port = 0; port < PORTS[n.kind]; port++) {
       var h = handleAt(n, g, port, R), dec = n.kind === 'decision';
       var hg = el('g', { 'class': 'handle' + (edgeOf(n.id, port) ? '' : ' need'), 'data-handle': port, 'data-node': n.id, transform: 'translate(' + (h.x - n.x * CELL) + ',' + (h.y - n.y * CELL) + ')' }, grp);
@@ -645,19 +713,22 @@ function chrome() {
   $('undoBtn').disabled = !undoStack.length; $('redoBtn').disabled = !redoStack.length;
   var n = sel && sel.type === 'node' ? byId(sel.id) : null;
   var many = selIds().length;
-  $('editBtn').disabled = !n || many > 1 || n.kind === 'start' || n.kind === 'end';
+  $('editBtn').disabled = !n || many > 1 || (cur === 0 && (n.kind === 'start' || n.kind === 'end'));
   $('delBtn').disabled = !sel; $('moreBtn').disabled = !sel;
   $('zPct').textContent = Math.round(Z * 100) + '%'; $('zOut').disabled = Z <= ZMIN; $('zIn').disabled = Z >= ZMAX;
   $('zSel').disabled = !many; $('zFit').disabled = !S.nodes.length;
-  $('count').textContent = S.nodes.length + ' of ' + LIMITS.nodes + ' shapes';
+  $('count').textContent = S.nodes.length + ' of ' + LIMITS.nodes + ' shapes' + (TABS.length > 1 ? (cur ? ' in this box' : ' in the main chart') : '');
+  renderTabs();
   var full = S.nodes.length >= LIMITS.nodes, hasStart = S.nodes.some(function (x) { return x.kind === 'start'; });
   Array.prototype.forEach.call(document.querySelectorAll('.pal'), function (b) { b.disabled = full || (b.dataset.kind === 'start' && hasStart); b.hidden = b.dataset.kind === 'decision' && noDecision; });
   var st = $('status'), msg = '', bad = false;
   if (drag && drag.type === 'wire') msg = 'Let go over the shape this arrow should point to.';
   else if (many > 1) msg = many + ' shapes selected. Drag one to move them together. Delete removes them all.';
-  else if (n && n.kind !== 'start' && n.kind !== 'end') {
-    var r = n.text.trim() ? FLOW.parseNode(n.kind, n.text) : null;
+  else if (n && (cur > 0 || (n.kind !== 'start' && n.kind !== 'end'))) {
+    var r = n.text.trim() ? FLOW.parseNode(n.kind, n.text, ctxNow()) : null;
     if (r && !r.ok) { msg = NAME[n.kind] + ': ' + r.msg; bad = true; }
+    else if (!r && n.kind === 'start') msg = 'This box is given nothing. Double-click its Start to list what it is given.';
+    else if (!r && n.kind === 'end') msg = 'This End gives nothing back. Double-click it to say what the box\u2019s result is.';
     else if (!r) msg = 'This ' + NAME[n.kind] + ' is empty. Double-click it (or press Enter) to type in it.';
     else msg = NAME[n.kind] + ' selected. Drag it to move it, drag from its dot to draw an arrow. Right-click it (or More\u2026) to change or remove it.';
   } else if (n) msg = NAME[n.kind] + ' selected.' + (n.kind === 'start' ? ' Drag from its dot to the first step.' : '');
@@ -667,12 +738,13 @@ function chrome() {
 }
 
 /* ================= checks, and running the chart ================= */
-var problems = [];
+var problems = [], SIGS = {};
+function ctxNow() { return { boxes: SIGS, inBox: cur > 0 }; }      // how text on the tab being shown is to be read
 var run = null, runIds = [], runSig = '', runCase = null, timer = null, auto = false;
 var testRes = null, testSig = '', linkSnap = '';
 
 /* what the chart does, ignoring where the shapes sit: moving a shape does not disturb a run */
-function logicSig() { var c = toChart(); return JSON.stringify([c.nodes.map(function (n) { return [n.kind, n.text]; }), c.edges]); }
+function logicSig() { return JSON.stringify(TABS.map(function (t) { var c = plain(t.S); return [t.name, c.nodes.map(function (n) { return [n.kind, n.text]; }), c.edges]; })); }
 function label(n) {
   if (n.kind === 'start' || n.kind === 'end') return NAME[n.kind];
   var t = n.text.trim().replace(/\s+/g, ' ');
@@ -681,11 +753,21 @@ function label(n) {
 function stopTimer() { if (timer) { clearTimeout(timer); timer = null; } }
 function resetRun() { stopTimer(); run = null; auto = false; }
 /* caseNo: step through with that test's input values; without it, every value is asked for */
+function allIds() { return TABS.map(function (t) { return t.S.nodes.map(function (n) { return n.id; }); }); }      // runIds[tab][shape number] -> the shape's id
+function runNode(box, at) { return TABS[tabOf(box)] ? TABS[tabOf(box)].S.nodes[at] : null; }
+/* the name of a shape for a message, saying which box it is in when that is not the tab being shown */
+function runLabel(box, at) { var n = runNode(box, at), t = tabOf(box); return n ? label(n) + (t !== cur || t ? (t ? ' in ' + (TABS[t].name || 'a box') : ' in the main chart') : '') : 'a shape'; }
+/* show the tab the run is in, and bring its shape into view */
+function followRun() {
+  var box = run.error ? run.error.box : run.box, at = run.error ? run.error.node : run.at, t = tabOf(box);
+  if (t !== cur && TABS[t]) { closeEditor(true); closeMenu(); cur = t; S = TABS[t].S; sel = null; render(); homeView(); }
+  if (at !== null && runIds[cur]) reveal(runIds[cur][at]);
+}
 function startRun(caseNo) {
   var given = caseNo === undefined ? [] : PROMPT.tests[caseNo].in;
   var r = FLOW.start(toChart(), { interactive: true, inputs: given, noDecision: noDecision });
   if (r.status === 'blocked') return false;
-  run = r; runIds = S.nodes.map(function (n) { return n.id; }); runSig = logicSig(); runCase = caseNo === undefined ? null : caseNo;
+  run = r; runIds = allIds(); runSig = logicSig(); runCase = caseNo === undefined ? null : caseNo;
   return true;
 }
 function finished() { return run && (run.status === 'done' || run.status === 'error' || run.status === 'limit'); }
@@ -699,8 +781,7 @@ function afterStep() {
   if (run.status !== 'running') stopTimer();
   if (finished()) auto = false;
   render();
-  var at = run.error ? run.error.node : run.at;
-  if (at !== null) reveal(runIds[at]);
+  followRun();
   if (run.status === 'waiting') { $('askInput').value = ''; $('askInput').focus({ preventScroll: true }); }
 }
 /* Step: the first press only shows where the chart begins */
@@ -719,7 +800,7 @@ function play() {
   closeEditor(true);
   if (auto) { auto = false; stopTimer(); render(); return; }            // pause
   if (!run || finished()) { resetRun(); if (!startRun()) { render(); return; } }
-  auto = true; render(); reveal(runIds[run.at]);
+  auto = true; render(); followRun();
   if (run.status === 'running') timer = setTimeout(tick, Number($('speedSel').value));
   else if (run.status === 'waiting') $('askInput').focus({ preventScroll: true });
 }
@@ -743,26 +824,35 @@ function renderSide() {
   if (blocked) msg = 'Fix what is listed under Checks, then the chart can run.';
   else if (!run) msg = 'Press Step to walk through the chart one shape at a time, or Run to watch it go.';
   else if (run.status === 'done') { msg = 'Finished: reached End after ' + run.steps + ' steps.'; cls = 'ok'; }
-  else if (run.status === 'error') { msg = 'Stopped at ' + label(byId(runIds[run.error.node])) + ': ' + run.error.msg; cls = 'bad'; }
+  else if (run.status === 'error') { msg = 'Stopped at ' + runLabel(run.error.box, run.error.node) + ': ' + run.error.msg; cls = 'bad'; }
   else if (run.status === 'limit') { msg = 'Stopped after ' + run.steps.toLocaleString() + ' steps. This chart may loop forever.'; cls = 'bad'; }
   else if (run.status === 'waiting') msg = 'Step ' + run.steps + '. Waiting for a value.';
-  else msg = (run.steps ? 'Step ' + run.steps + '. ' : '') + 'Next: ' + label(byId(runIds[run.at])) + '.';
+  else msg = (run.steps ? 'Step ' + run.steps + '. ' : '') + 'Next: ' + runLabel(run.box, run.at) + '.';
   if (run && runCase !== null) msg = 'Using test ' + (runCase + 1) + '\u2019s values. ' + msg;
   $('runMsg').textContent = msg; $('runMsg').className = cls;
   var waiting = !!run && run.status === 'waiting';
   $('askRow').hidden = !waiting;
   if (waiting) $('askLabel').textContent = 'Value for ' + run.want + ':';
 
+  /* the variables of the chart or box being run. While boxes are being called, each one in progress is listed under its name, the one running last */
   var vars = $('vars'); vars.textContent = '';
-  var names = run ? run.names : [];
-  names.forEach(function (name) {
-    var tr = document.createElement('tr'), v = run.vars[name];
-    if (run.changed.indexOf(name) >= 0) tr.className = 'chg';
-    var a = document.createElement('td'), b = document.createElement('td');
-    a.textContent = name; b.textContent = typeof v === 'string' ? '"' + v + '"' : FLOW.fmt(v);
-    tr.appendChild(a); tr.appendChild(b); vars.appendChild(tr);
+  var frames = run ? run.frames() : [], shown = 0;
+  frames.forEach(function (f, k) {
+    var top = k === frames.length - 1;
+    if (frames.length > 1) {
+      var hr = document.createElement('tr'), th = document.createElement('th');
+      th.colSpan = 2; th.textContent = (f.box === null ? 'Main chart' : (TABS[tabOf(f.box)] && TABS[tabOf(f.box)].name) || 'a box') + (top ? '' : ' (waiting)');
+      hr.className = 'frame' + (top ? ' top' : ''); hr.appendChild(th); vars.appendChild(hr); shown++;
+    }
+    f.names.forEach(function (name) {
+      var tr = document.createElement('tr'), v = f.vars[name];
+      if (top && run.changed.indexOf(name) >= 0) tr.className = 'chg';
+      var a = document.createElement('td'), b = document.createElement('td');
+      a.textContent = name; b.textContent = typeof v === 'string' ? '"' + v + '"' : FLOW.fmt(v);
+      tr.appendChild(a); tr.appendChild(b); vars.appendChild(tr); shown++;
+    });
   });
-  $('varsNone').hidden = names.length > 0;
+  $('varsNone').hidden = shown > 0;
   var out = $('out'), lines = run ? run.out : [];
   out.textContent = lines.join('\n'); out.classList.toggle('none', false);
   if (!lines.length) { out.textContent = run ? 'Nothing written yet.' : ''; out.classList.toggle('none', true); }
@@ -770,16 +860,16 @@ function renderSide() {
 
   var list = $('checks'); list.textContent = '';
   problems.forEach(function (p) {
-    var li = document.createElement('li'), n = p.node === null ? null : S.nodes[p.node];
-    if (!n) { var d = document.createElement('div'); d.className = 'plain'; d.textContent = p.msg; li.appendChild(d); }
-    else {
-      var b = document.createElement('button'), h = document.createElement('b');
-      h.textContent = label(n); b.appendChild(h); b.appendChild(document.createTextNode(p.msg));
-      b.title = 'Show this shape';
-      b.onclick = function () { sel = { type: 'node', id: n.id }; render(); reveal(n.id); };
-      li.appendChild(b);
+    var t = tabOf(p.box), tab = TABS[t], li = document.createElement('li'), n = p.node === null || !tab ? null : tab.S.nodes[p.node];
+    var where = t ? 'In ' + ((tab && tab.name) || 'a box with no name') + ': ' : TABS.length > 1 ? 'In the main chart: ' : '';
+    var b = document.createElement(n || t !== cur ? 'button' : 'div'), h = document.createElement('b');
+    if (n) { h.textContent = (t !== cur ? where : '') + label(n); b.appendChild(h); b.appendChild(document.createTextNode(p.msg)); }
+    else { b.className = b.tagName === 'DIV' ? 'plain' : ''; b.textContent = (t !== cur || t ? where : '') + p.msg; }
+    if (b.tagName === 'BUTTON') {
+      b.title = t !== cur ? 'Go to this ' + (t ? 'box' : 'chart') : 'Show this shape';
+      b.onclick = function () { if (t !== cur) switchTab(t); if (n) { sel = { type: 'node', id: n.id }; render(); reveal(n.id); } };
     }
-    list.appendChild(li);
+    li.appendChild(b); list.appendChild(li);
   });
   $('checksOk').hidden = problems.length > 0;
   renderTests(blocked);
@@ -787,7 +877,7 @@ function renderSide() {
 
 /* ================= test cases ================= */
 function why(r, t) {
-  if (r.why === 'error') return 'Stopped at ' + label(S.nodes[r.error.node]) + ': ' + r.error.msg;
+  if (r.why === 'error') return 'Stopped at ' + runLabel(r.error.box, r.error.node) + ': ' + r.error.msg;
   if (r.why === 'limit') return 'Ran ' + r.steps.toLocaleString() + ' steps without reaching End. It may loop forever.';
   if (r.line >= r.got.length) return r.got.length ? 'Your chart stopped writing after ' + r.got.length + (r.got.length === 1 ? ' line.' : ' lines.') : 'Your chart wrote nothing.';
   if (r.line >= t.out.length) return 'Your chart wrote more lines than expected.';
@@ -846,6 +936,10 @@ var HINT = {
   end: 'A run is finished when it reaches <b>End</b>. Every path through the chart must lead here: a run that never arrives has either crashed or is going round forever.<small>End holds no text. Click anywhere to close this.</small>',
   decision: 'A yes/no question, such as <code>n mod 2 = 0</code> or <code>a &gt;= b</code>. Combine with <code>and</code>, <code>or</code>, <code>not</code>.'
 };
+var BOXHINT = {
+  start: 'What this box is <b>given</b>, as names: <code>a, b</code>. Whoever calls the box hands it one value for each name. Leave this empty if it is given nothing.',
+  end: 'The one <b>result</b> this box gives back: a value or a calculation, such as <code>total</code> or <code>a + b</code>. Leave this empty if it gives nothing back.'
+};
 function placeHint(html, cx, top, width) {
   var hint = $('edHint');
   hint.innerHTML = html; hint.style.width = width + 'px';
@@ -856,7 +950,7 @@ function openEditor(id) {
   var n = byId(id);
   if (!n) return;
   closeEditor(true);
-  if (n.kind === 'start' || n.kind === 'end') {        // nothing to type: just say what the shape is for, until the next click or key
+  if ((n.kind === 'start' || n.kind === 'end') && (cur === 0 || readOnly)) {        // nothing to type: just say what the shape is for, until the next click or key
     sel = { type: 'node', id: id }; render();
     placeHint(HINT[n.kind], (n.x * CELL + PADX) * Z, (n.y * CELL + geom(n).h / 2 + PADY) * Z + 8, 290);
     return;
@@ -865,11 +959,12 @@ function openEditor(id) {
   var g = geom(n), w = Math.max(g.w, 200), h = Math.max(g.h, n.kind === 'process' ? 78 : 44);
   editing = id;
   editor.value = n.text;
-  editor.placeholder = PLACEHOLDER[n.kind];
+  var ends = n.kind === 'start' || n.kind === 'end';
+  editor.placeholder = ends ? (n.kind === 'start' ? 'names it is given' : 'its result') : PLACEHOLDER[n.kind];
   editor.style.width = w + 'px'; editor.style.height = h + 'px';
   var ex = (n.x * CELL - w / 2 + PADX) * Z, ey = (n.y * CELL - h / 2 + PADY) * Z;      // the box is scaled with the chart, so it sits exactly over the shape
   editor.style.left = ex + 'px'; editor.style.top = ey + 'px'; editor.style.transformOrigin = '0 0'; editor.style.transform = Z === 1 ? '' : 'scale(' + Z + ')';
-  placeHint(HINT[n.kind] + '<small>' + (n.kind === 'process' ? 'Enter starts a new line. Click away when done, or press Esc to cancel.' : 'Press Enter when done, or Esc to cancel.') + '</small>',
+  placeHint((ends ? BOXHINT[n.kind] : HINT[n.kind]) + '<small>' + (n.kind === 'process' ? 'Enter starts a new line. Click away when done, or press Esc to cancel.' : 'Press Enter when done, or Esc to cancel.') + '</small>',
     (n.x * CELL + PADX) * Z, ey + h * Z + 6, Math.max(w, 270));
   editor.hidden = false; editor.focus(); editor.select();
 }
@@ -999,6 +1094,65 @@ function endDrag(ev, cancelled) {
 svg.addEventListener('pointerup', function (ev) { endDrag(ev, false); });
 svg.addEventListener('pointercancel', function (ev) { endDrag(ev, true); });
 
+/* ================= tabs: the main chart and its function boxes ================= */
+function switchTab(i) {
+  if (i === cur || !TABS[i]) return;
+  closeEditor(true); closeMenu(); $('edHint').hidden = true;
+  cur = i; S = TABS[i].S; sel = null; also = { of: null, ids: [] };
+  render(); homeView();
+}
+function renderTabs() {
+  var bar = $('tabs'), box = cur > 0 ? TABS[cur] : null, runTab = run && !finished() ? tabOf(run.box) : -1;
+  bar.textContent = '';
+  bar.className = TABS.length === 1 ? 'only' : '';
+  TABS.forEach(function (t, i) {
+    var b = document.createElement('button'), bad = problems.some(function (p) { return tabOf(p.box) === i; });
+    b.setAttribute('role', 'tab'); b.setAttribute('aria-selected', i === cur ? 'true' : 'false');
+    b.className = (i ? '' : 'main') + (i === cur ? ' on' : '') + (bad ? ' prob' : '') + (i === runTab ? ' run' : '');
+    b.textContent = i ? (t.name || '(no name)') : 'Main chart';
+    b.title = i ? (t.desc || 'A function box') + (bad ? ' — has something to fix' : '') : 'The chart that runs first' + (bad ? ' — has something to fix' : '');
+    b.onclick = function () { switchTab(i); };
+    bar.appendChild(b);
+  });
+  if (!readOnly && TABS.length - 1 < LIMITS.boxes) {
+    var add = document.createElement('button');
+    add.className = 'add'; add.textContent = '+ Box';
+    add.title = 'Add a function box: a small chart of its own that other charts can call by name';
+    add.onclick = addBox; bar.appendChild(add);
+  }
+  $('boxBar').hidden = !box;
+  if (!box) return;
+  var name = $('boxName'), desc = $('boxDesc'), nameBad = problems.filter(function (p) { return tabOf(p.box) === cur && p.code === 'box-name'; })[0];
+  if (document.activeElement !== name) name.value = box.name;
+  if (document.activeElement !== desc) desc.value = box.desc;
+  name.disabled = desc.disabled = readOnly;
+  name.className = nameBad ? 'bad' : ''; name.title = nameBad ? nameBad.msg : 'What other charts call this box by: letters, digits and _';
+}
+function addBox() {
+  if (readOnly || TABS.length - 1 >= LIMITS.boxes) return;
+  closeEditor(true);
+  var k = TABS.length, used = {}; TABS.forEach(function (t) { used[t.name] = 1; });
+  while (used['box' + k]) k++;
+  TABS.push({ name: 'box' + k, desc: '', S: stateFrom(NEW_CHART) });
+  cur = TABS.length - 1; S = TABS[cur].S; sel = null; also = { of: null, ids: [] };
+  commit(); homeView();
+  $('boxName').focus(); $('boxName').select();
+}
+$('boxName').addEventListener('input', function () { if (cur > 0 && !readOnly) { TABS[cur].name = $('boxName').value.replace(/\s+/g, '').slice(0, LIMITS.boxName); render(); } });
+$('boxDesc').addEventListener('input', function () { if (cur > 0 && !readOnly) { TABS[cur].desc = $('boxDesc').value.slice(0, LIMITS.boxDesc); } });
+$('boxName').addEventListener('change', function () { if (cur > 0 && !readOnly) { $('boxName').value = TABS[cur].name; commit(); } });
+$('boxDesc').addEventListener('change', function () { if (cur > 0 && !readOnly) { TABS[cur].desc = tidy($('boxDesc').value, LIMITS.boxDesc); $('boxDesc').value = TABS[cur].desc; commit(); } });
+$('boxName').addEventListener('keydown', function (ev) { if (ev.key === 'Enter') { ev.preventDefault(); $('boxName').blur(); svg.focus({ preventScroll: true }); } });
+$('boxDesc').addEventListener('keydown', function (ev) { if (ev.key === 'Enter') { ev.preventDefault(); $('boxDesc').blur(); svg.focus({ preventScroll: true }); } });
+$('boxDel').onclick = function () {
+  if (cur === 0 || readOnly) return;
+  var t = TABS[cur];
+  if (t.S.nodes.length > 2 && !confirm('Delete the box ' + (t.name || '(no name)') + ' and its ' + t.S.nodes.length + ' shapes? (You can undo this.)')) return;
+  closeEditor(false); TABS.splice(cur, 1);
+  cur = 0; S = TABS[0].S; sel = null; also = { of: null, ids: [] };
+  commit(); homeView();
+};
+
 /* ================= build in place =================
    Right-click an arrow (or double-click it) and choose what goes there. The
    arrow is cut and the new shape is wired in: nothing has to be dragged or
@@ -1064,7 +1218,7 @@ function openShapeMenu(id, cx, cy) {
     return;
   }
   sel = { type: 'node', id: id }; also = { of: null, ids: [] }; render();
-  if (n.kind === 'start' || n.kind === 'end') items.push({ label: 'What ' + NAME[n.kind] + ' is for', run: function () { openEditor(id); } });
+  if (n.kind === 'start' || n.kind === 'end') items.push({ label: cur ? (n.kind === 'start' ? 'Edit what the box is given' : 'Edit the box\u2019s result') : 'What ' + NAME[n.kind] + ' is for', run: function () { openEditor(id); } });
   else {
     items.push({ label: 'Edit its text', note: 'The same as double-clicking it', run: function () { openEditor(id); } }, null);
     ['input', 'output', 'process', 'decision'].forEach(function (kind) {
@@ -1115,7 +1269,7 @@ function insertOnArrow(from, port, what) {
   var e = edgeOf(from, port);
   if (!e || readOnly) return;
   var a = byId(e.from), b = byId(e.to), extra = what === 'if' || what === 'loop' ? 2 : 1, ROW = 6;
-  if (S.nodes.length + extra > LIMITS.nodes) { $('status').textContent = 'The chart is full (' + LIMITS.nodes + ' shapes).'; $('status').className = 'bad'; return; }
+  if (S.nodes.length + extra > LIMITS.nodes || totalNodes() + extra > LIMITS.allNodes) { $('status').textContent = 'The chart is full (' + LIMITS.nodes + ' shapes).'; $('status').className = 'bad'; return; }
   var x, y;
   if (b.y > a.y) {                                    // the usual case: the arrow leads down the page
     var rows = what === 'if' ? 2 : 1, need = ROW * (rows + 1), short = need - (b.y - a.y);
@@ -1224,7 +1378,7 @@ function freeSpot() {
 }
 function place(kind, x, y) {
   if (readOnly || (kind === 'decision' && noDecision)) return;
-  if (S.nodes.length >= LIMITS.nodes) return;
+  if (S.nodes.length >= LIMITS.nodes || totalNodes() >= LIMITS.allNodes) return;
   if (kind === 'start' && S.nodes.some(function (n) { return n.kind === 'start'; })) return;
   closeEditor(true);
   var n = addNode(kind, x, y);
@@ -1332,16 +1486,21 @@ function openFprg(text, fileName) {
   try { r = FLOWFPRG.read(text); }
   catch (e) { if (!(e instanceof FLOWFPRG.FprgError)) throw e; importNote('Could not open ' + fileName + '.', [e.message], true); return; }
   var c = r.chart, notes = r.notes.slice(), long = 0;
-  if (c.nodes.length > LIMITS.nodes) { importNote('Could not open ' + fileName + '.', ['Its main program needs ' + c.nodes.length + ' shapes; a chart here holds at most ' + LIMITS.nodes + '.'], true); return; }
-  if (noDecision && c.nodes.some(function (n) { return n.kind === 'decision'; })) { importNote('Could not open ' + fileName + '.', ['This exercise does not use Decision shapes, and the program has some.'], true); return; }
-  if ((S.nodes.length > 2 || S.edges.length) && !confirm('Replace the chart on the canvas with the program in ' + fileName + '? (You can undo this.)')) return;
-  c.nodes.forEach(function (n) { if (n.text.length > LIMITS.nodeText) long++; });
+  var tooBig = [{ name: 'main program', nodes: c.nodes }].concat(c.boxes.map(function (b) { return { name: 'function ' + b.name, nodes: b.nodes }; })).filter(function (x) { return x.nodes.length > LIMITS.nodes; })[0];
+  var all = c.nodes.length + c.boxes.reduce(function (n, b) { return n + b.nodes.length; }, 0);
+  if (tooBig) { importNote('Could not open ' + fileName + '.', ['Its ' + tooBig.name + ' needs ' + tooBig.nodes.length + ' shapes; a chart or box here holds at most ' + LIMITS.nodes + '.'], true); return; }
+  if (c.boxes.length > LIMITS.boxes) { importNote('Could not open ' + fileName + '.', ['It has ' + c.boxes.length + ' functions besides its main program; a chart here holds at most ' + LIMITS.boxes + ' boxes.'], true); return; }
+  if (all > LIMITS.allNodes) { importNote('Could not open ' + fileName + '.', ['It needs ' + all + ' shapes altogether; the most here is ' + LIMITS.allNodes + '.'], true); return; }
+  var every = [c].concat(c.boxes);
+  if (noDecision && every.some(function (x) { return x.nodes.some(function (n) { return n.kind === 'decision'; }); })) { importNote('Could not open ' + fileName + '.', ['This exercise does not use Decision shapes, and the program has some.'], true); return; }
+  if ((totalNodes() > 2 || S.edges.length || TABS.length > 1) && !confirm('Replace the chart on the canvas with the program in ' + fileName + '? (You can undo this.)')) return;
+  every.forEach(function (x) { x.nodes.forEach(function (n) { if (n.text.length > LIMITS.nodeText) long++; }); });
   if (long) notes.push(long + (long === 1 ? ' shape had' : ' shapes had') + ' more than ' + LIMITS.nodeText + ' characters of text and was cut short.');
-  if (c.boxes.length) notes.unshift('Only the main program was brought in. Its ' + (c.boxes.length === 1 ? 'function ' : c.boxes.length + ' functions (') + c.boxes.map(function (b) { return b.name; }).join(', ') + (c.boxes.length === 1 ? ' was' : ') were') + ' left behind: the page cannot show function boxes yet, so calls to ' + (c.boxes.length === 1 ? 'it' : 'them') + ' are listed under Checks.');
+  if (c.boxes.length) notes.unshift((c.boxes.length === 1 ? 'Its function ' : 'Its ' + c.boxes.length + ' functions (') + c.boxes.map(function (b) { return b.name; }).join(', ') + (c.boxes.length === 1 ? ' came in as a box, on its own tab.' : ') came in as boxes, each on its own tab.'));
   closeEditor(false); resetRun(); testRes = null;
-  fromChart({ nodes: c.nodes, edges: c.edges }); sel = null; also = { of: null, ids: [] };
+  fromChart(c); sel = null; also = { of: null, ids: [] };
   commit(); zoomFit();
-  importNote('Opened ' + (r.title ? '“' + r.title + '”' : fileName) + ' from Flowgorithm: ' + c.nodes.length + ' shapes.', notes, false);
+  importNote('Opened ' + (r.title ? '“' + r.title + '”' : fileName) + ' from Flowgorithm: ' + all + ' shapes.', notes, false);
 }
 $('fprgBtn').onclick = function () { $('fprgFile').value = ''; $('fprgFile').click(); };
 $('fprgFile').onchange = function () {
@@ -1410,8 +1569,8 @@ function openWork() {
   var saved = null;
   try { saved = JSON.parse(localStorage.getItem(workKey)); } catch (e) {}
   if (saved && saved.nodes && saved.nodes.length) fromChart(saved); else blank();
-  if (noDecision && !authoring) S.nodes.filter(function (n) { return n.kind === 'decision'; }).forEach(function (n) { removeNode(n.id); });
-  last = snap();
+  if (noDecision && !authoring) eachTab(function () { S.nodes.filter(function (n) { return n.kind === 'decision'; }).forEach(function (n) { removeNode(n.id); }); });
+  mark();
   showPrompt(); render(); homeView();
 }
 (function () {
@@ -1461,7 +1620,7 @@ $('makeLinkBtn').onclick = function () {
   $('nameInput').classList.toggle('need', !name);
   if (!name) { $('nameInput').focus(); return; }
   try { localStorage.setItem('flow_name', name); } catch (e) {}
-  var shot = snap();
+  var shot = docSig();
   FLOWPACK.packChart(toChart()).then(function (a) {
     var q = { v: '1', b: Q.b, s: Q.s, q: Q.q, nd: Q.nd, lock: Q.lock, t0: t0, name: name, p: '1', at: Date.now().toString(36), a: a };
     var link = location.origin + location.pathname + DOJO.buildHash(q, FIELDS, SEALER.seal);
@@ -1519,7 +1678,7 @@ function renderSummary() {
   row('First opened', a ? a.toLocaleString() : 'not recorded');
   row('Submitted', b ? b.toLocaleString() : 'not recorded');
   row('Time between', a && b && b >= a ? span(b - a) : 'not known');
-  row('Shapes', String(S.nodes.length));
+  row('Shapes', String(totalNodes()) + (TABS.length > 1 ? ' (' + TABS[0].S.nodes.length + ' in the main chart, the rest in ' + (TABS.length - 1) + (TABS.length === 2 ? ' box: ' : ' boxes: ') + TABS.slice(1).map(function (t) { return t.name || '(no name)'; }).join(', ') + ')' : ''));
   if (problems.length) row('Checks', problems.length + (problems.length === 1 ? ' problem' : ' problems') + ' (listed at the right); the chart cannot run', 'warn');
   else row('Checks', 'nothing to fix', 'good');
   if (PROMPT && PROMPT.tests.length) {
@@ -1544,8 +1703,8 @@ function keepWorking() {
 function openSubmission(chart) {
   readOnly = true; document.body.classList.add('ro');
   sealBad = !SEALER.ok(Q); chartBad = !chart;
-  if (chart) fromChart(chart); else S = { nodes: [], edges: [], nextId: 1 };
-  last = snap(); sel = null;
+  fromChart(chart || { nodes: [], edges: [] });
+  mark(); sel = null;
   showPrompt(); render(); homeView();
   if (PROMPT && PROMPT.tests.length && !problems.length) { var c = toChart(); testRes = PROMPT.tests.map(function (t) { return FLOW.runTest(c, t, { noDecision: noDecision }); }); testSig = logicSig(); render(); }
   renderSummary();
@@ -1655,7 +1814,7 @@ $('aFill').onclick = function () {
     var r = FLOW.finish(FLOW.start(c, { inputs: inputs, noDecision: noDecision }));
     note.textContent = '';
     if (r.status === 'done') { ta[1].value = r.out.join('\n'); filled++; if (!r.out.length) note.textContent = 'The chart wrote nothing for these inputs.'; }
-    else { stuck++; note.textContent = r.status === 'limit' ? 'The chart did not reach End with these inputs (it may loop forever).' : 'The chart stopped at ' + label(S.nodes[r.error.node]) + ': ' + r.error.msg; }
+    else { stuck++; note.textContent = r.status === 'limit' ? 'The chart did not reach End with these inputs (it may loop forever).' : 'The chart stopped at ' + runLabel(r.error.box, r.error.node) + ': ' + r.error.msg; }
   });
   clearTimeout(aTimer); applyForm();
   $('aLinkArea').hidden = true;
@@ -1708,7 +1867,7 @@ $('aLoadBtn').onclick = function () {
 /* ================= copy as Mermaid ================= */
 $('mermaidBtn').onclick = function () {
   closeEditor(true);
-  var b = $('mermaidBtn'), text = FLOW.toMermaid(toChart());
+  var b = $('mermaidBtn'), text = FLOW.toMermaid(viewChart());
   function done(ok) { b.textContent = ok ? 'Copied ✓' : 'Could not copy'; setTimeout(function () { b.textContent = 'Copy as Mermaid'; }, 1800); }
   function oldWay() {
     var ta = document.createElement('textarea'); ta.value = text; ta.style.position = 'fixed'; ta.style.opacity = '0';
@@ -1733,7 +1892,7 @@ function demoShow(i) {
   if (f.run) {
     run = FLOW.start(c, { interactive: true, inputs: f.run.inputs });
     for (var k = 0; k < f.run.k; k++) run.step();
-    runIds = S.nodes.map(function (n) { return n.id; }); runSig = logicSig(); runCase = null;
+    runIds = allIds(); runSig = logicSig(); runCase = null;
   }
   if (f.tests || f.end) { testRes = PROMPT.tests.map(function (t) { return FLOW.runTest(c, t); }); testSig = logicSig(); }
   render();

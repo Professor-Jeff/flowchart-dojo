@@ -523,11 +523,12 @@ OPENING A FLOWGORITHM FILE (as built)
   functions (Random, Len, ToString), power (^) or a[i], arrives as typed
   and is caught by the ordinary checks. Flowgorithm ignores capitals in
   variable names and the dojo does not.
-- The function called Main becomes the chart. Other functions are read
-  as boxes (parameters as givens, the return variable as the result)
-  but the page cannot show boxes yet, so for now only Main is brought in
-  and calls to the others are listed under Checks.
-- A main program of more than 60 shapes is refused. Opening a file
+- The function called Main becomes the chart. Every other function
+  becomes a box on its own tab: its parameters are the box's givens and
+  its return variable is the box's result.
+- A program is refused if its main program or any function needs more
+  than 60 shapes, if it has more than 12 functions besides Main, or if
+  it needs more than 150 shapes altogether. Opening a file
   replaces the chart on the canvas after asking, and can be undone.
 
 ZOOM, PAN AND SELECTING SEVERAL SHAPES (as built)
@@ -605,13 +606,45 @@ DEMO PLAYBACK (as built)
   have one. demo=1 with any other prompt just opens that prompt.
 
 
-FUNCTION BOXES (design; engine built, page not yet)
+FUNCTION BOXES (engine, link format and page built)
 ---------------------------------------------------
-Built so far: the engine (flow-core.js) and the link format
-(flow-pack.js), both with tests. The page cannot yet make, show or run a
-box, so no link with a box in it exists yet. Build order for the rest:
-tabs and editing, stepping in the page, "Box these shapes", tests on
-boxes, then sharing.
+Built: the engine (flow-core.js), the link format (flow-pack.js) and the
+page: tabs, editing a box, checks and stepping across boxes. Still to
+build, in order: "Box these shapes", tests that check a box directly,
+then sharing a box by link.
+
+The page, as built
+- A row of tabs above the canvas: "Main chart", one tab for each box
+  (showing its name), and "+ Box". A tab with something to fix shows a
+  red dot; the tab a run is in is underlined in green.
+- "+ Box" adds a box holding a Start and an End, named box1, box2, ...
+  with the name ready to type over. At most 12 boxes.
+- With a box's tab showing, a bar under the tabs holds its Name, a line
+  for "What it does", and "Delete this box". A name the checks refuse
+  is outlined in red and listed under Checks.
+- In a box, Start and End can be typed in like any other shape. Start
+  reads "given: a, b" (or "given nothing"), End reads "result: a + b"
+  (or "no result"), each with its own hint. In the main chart Start and
+  End stay as they were.
+- A box is called by typing its name in a shape of another chart:
+  m <- max2(x, y). There is no call shape.
+- Checks cover every chart at once. A problem on another tab says which
+  ("In max2: ...") and clicking it goes there.
+- Running follows the run. When a shape calls a box, Step goes to the
+  box's tab; when the box ends it comes back. Variables lists each chart
+  or box in progress under its name, the one running last, the others
+  marked "(waiting)". On the caller's tab the shape that is waiting for
+  a box is outlined with a dashed line.
+- Undo and redo cover everything, including adding, renaming and
+  deleting a box, and go back to the tab where the change was made.
+- Saved work, submission links and the read-only view all carry the
+  boxes. The read-only view shows the tabs and lets them be looked at;
+  the summary counts shapes in the main chart and in the boxes.
+- Limits: 60 shapes in the main chart and in each box, 150 altogether.
+- Opening a Flowgorithm file now brings its functions in as boxes.
+- Copy as Mermaid copies the tab being shown.
+- Not built yet in the page: making a box out of selected shapes, and
+  tests that hand a box its givens directly.
 
 Engine, as built
 - A chart may carry boxes: chart.boxes = [{ name, desc, nodes, edges }].
