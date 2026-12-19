@@ -463,6 +463,43 @@ BUILD IN PLACE (as built)
 - With "no Decision" set on an assignment, the menu offers only Input,
   Output and Process.
 
+OPENING A FLOWGORITHM FILE (as built)
+-------------------------------------
+- "Open Flowgorithm file..." in the canvas toolbar reads a .fprg file
+  (the XML file Flowgorithm, a Windows flow chart app, saves) and puts
+  its program on the canvas. It is for bringing in existing programs as
+  test material and for people arriving from Flowgorithm.
+- One way only: the dojo does not write .fprg. A Flowgorithm program is
+  nested and laid out automatically; a chart here is free shapes and
+  arrows, with positions, which that format cannot hold.
+- The file is read in the browser. It is never uploaded.
+- The format was worked out from files saved by Flowgorithm, not from a
+  published description (flow-fprg.js lists what is read).
+- How statements become shapes:
+    assign   a Process          input    an Input
+    output   an Output          call     a Process line that calls
+    if       a Decision; the yes side below it, the no side to its right
+    while    a Decision with its body to the right, leading back to it
+    for      a Process (set the counter), a Decision, the body, and a
+             Process that steps the counter and leads back
+    do       the body, then a Decision whose yes arrow goes back up
+- Left out, and said so in a note above the canvas: Declare shapes
+  (a variable here is created when first set), lists (arrays), an Output
+  that does not end its line, and shapes the dojo has no equal for
+  (turtle graphics, breakpoints). An empty loop gets an empty Process.
+- Expressions are brought over as written. Flowgorithm's spellings
+  (==, !=, <>, &&, ||, and, or, not, mod, %, & for joining text) are
+  all part of the notation. Anything that is not, such as its built-in
+  functions (Random, Len, ToString), power (^) or a[i], arrives as typed
+  and is caught by the ordinary checks. Flowgorithm ignores capitals in
+  variable names and the dojo does not.
+- The function called Main becomes the chart. Other functions are read
+  as boxes (parameters as givens, the return variable as the result)
+  but the page cannot show boxes yet, so for now only Main is brought in
+  and calls to the others are listed under Checks.
+- A main program of more than 60 shapes is refused. Opening a file
+  replaces the chart on the canvas after asking, and can be undone.
+
 ZOOM, PAN AND SELECTING SEVERAL SHAPES (as built)
 -------------------------------------------------
 - Zoom runs from 25% to 250%. Toolbar: minus, the percentage (click for

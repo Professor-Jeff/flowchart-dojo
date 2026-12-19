@@ -1,0 +1,167 @@
+/* flow-fprg.js: reads a Flowgorithm program file (.fprg) and turns it into a
+   chart. One way only: the dojo never writes .fprg. No page code. Works in the
+   page (window.FLOWFPRG) and under node (module.exports) for tests.
+
+   A .fprg file is XML:
+     flowgorithm > attributes > attribute (name, value)
+     flowgorithm > function (name, type, variable) > parameters > parameter (name)
+                                                   > body > statements
+   Statements: declare, assign (variable, expression), input (variable),
+   output (expression), call (expression), if (expression) > then / else,
+   while (expression), do (expression), for (variable, start, end, step,
+   direction), with a loop's body as its direct children.
+   This was worked out from files saved by Flowgorithm, not from a published
+   description of the format, so anything unrecognised is skipped and reported.
+
+   A Flowgorithm program is nested (an "if" holds its branches). A chart here is
+   shapes and arrows, so each statement becomes shapes placed on the grid:
+     if     a Decision; the yes side runs on below it, the no side to its right
+     while  a Decision with its body to the right, leading back to it
+     for    a Process (set the counter), a Decision, the body, a Process (step)
+     do     the body, then a Decision whose yes arrow goes back to the top
+   The function called Main becomes the chart; every other function becomes a
+   box (chart.boxes), with its parameters as givens and its return variable as
+   its result.                                                               */
+(function (root) {
+'use strict';
+
+function FprgError(msg) { this.message = msg; }
+FprgError.prototype = Object.create(Error.prototype);
+function fail(msg) { throw new FprgError(msg); }
+
+/* ================= a small XML reader =================
+   Enough for these files: elements, attributes, self-closing tags, the usual
+   entities. Text between tags, comments and the <?xml ?> line are ignored.
+   -> { tag, attrs: { name: value }, kids: [ ... ] }                         */
+var ENT = { lt: '<', gt: '>', amp: '&', quot: '"', apos: "'" };
+function decode(s) {
+  return s.replace(/&(#x[0-9a-fA-F]+|#\d+|[a-zA-Z]+);/g, function (all, e) {
+    if (e[0] === '#') { var n = e[1] === 'x' || e[1] === 'X' ? parseInt(e.slice(2), 16) : parseInt(e.slice(1), 10); return n > 0 && n < 0x110000 ? String.fromCodePoint(n) : ''; }
+    return Object.prototype.hasOwnProperty.call(ENT, e) ? ENT[e] : all;
+  });
+}
+function readXml(text) {
+  text = String(text || '');
+  if (text.length > 2000000) fail('This file is too big to be a Flowgorithm program.');
+  var i = 0, n = text.length, top = { tag: '', attrs: {}, kids: [] }, stack = [top], count = 0;
+  var TAG = /^<([A-Za-z_][\w.\-]*)((?:\s+[A-Za-z_:][\w:.\-]*\s*=\s*(?:"[^"]*"|'[^']*'))*)\s*(\/?)>/;
+  while (i < n) {
+    var lt = text.indexOf('<', i);
+    if (lt < 0) break;
+    if (text.startsWith('<!--', lt)) { var c = text.indexOf('-->', lt); if (c < 0) fail('This is not a complete XML file.'); i = c + 3; continue; }
+    if (text.startsWith('<?', lt)) { var q = text.indexOf('?>', lt); if (q < 0) fail('This is not a complete XML file.'); i = q + 2; continue; }
+    if (text.startsWith('<!', lt)) { var d = text.indexOf('>', lt); if (d < 0) fail('This is not a complete XML file.'); i = d + 1; continue; }
+    if (text[lt + 1] === '/') {
+      var gt = text.indexOf('>', lt), name = text.slice(lt + 2, gt < 0 ? n : gt).trim();
+      if (gt < 0 || stack.length < 2 || stack[stack.length - 1].tag !== name) fail('This is not a well-formed XML file.');
+      stack.pop(); i = gt + 1; continue;
+    }
+    var m = TAG.exec(text.slice(lt, lt + 20000));
+    if (!m) fail('This is not a well-formed XML file.');
+    if (++count > 20000) fail('This file is too big to be a Flowgorithm program.');
+    var node = { tag: m[1], attrs: {}, kids: [] }, re = /([A-Za-z_:][\w:.\-]*)\s*=\s*(?:"([^"]*)"|'([^']*)')/g, a;
+    while ((a = re.exec(m[2]))) node.attrs[a[1]] = decode(a[2] !== undefined ? a[2] : a[3]);
+    stack[stack.length - 1].kids.push(node);
+    if (!m[3]) { if (stack.length > 200) fail('This file is nested too deeply.'); stack.push(node); }
+    i = lt + m[0].length;
+  }
+  if (stack.length !== 1 || top.kids.length !== 1) fail('This is not a well-formed XML file.');
+  return top.kids[0];
+}
+function kids(node, tag) { return node.kids.filter(function (k) { return k.tag === tag; }); }
+function kid(node, tag) { return kids(node, tag)[0] || null; }
+
+/* ================= statements -> shapes ================= */
+var ROW = 6, COL = 16, X0 = 14;      // grid cells between rows of shapes and between columns
+function oneLine(s) { return String(s === undefined || s === null ? '' : s).replace(/\s+/g, ' ').trim(); }
+
+/* -> { nodes, edges } for one function; notes: things to tell the user (a Set-like object of text -> count) */
+function build(fn, isMain, notes) {
+  var nodes = [], edges = [];
+  function note(msg) { notes[msg] = (notes[msg] || 0) + 1; }
+  function add(kind, text, x, y) { nodes.push({ kind: kind, text: text, x: x, y: y }); return nodes.length - 1; }
+  function link(pending, to) { pending.forEach(function (p) { edges.push({ from: p.from, port: p.port, to: to }); }); }
+  /* seq: place the statements one under another from (x, y); pending: the arrows waiting for the next shape.
+     -> { pending, y: the next free row, w: columns used, first: the first shape placed (or null) } */
+  function seq(list, x, y, pending) {
+    var w = 0, first = null;
+    function placed(n) { if (first === null) first = n; }
+    function simple(kind, text) { var n = add(kind, text, x, y); link(pending, n); placed(n); pending = [{ from: n, port: 0 }]; y += ROW; w = Math.max(w, 1); }
+    function body(st) { var b = st.kids.filter(function (k) { return k.tag !== 'more'; }); return b.length ? b : [{ tag: '(empty)', attrs: {}, kids: [] }]; }   // a loop must hold something: an arrow cannot go from a shape to itself
+    list.forEach(function (st) {
+      var a = st.attrs, d, b, r;
+      switch (st.tag) {
+        case 'declare':
+          note(a.array === 'True' ? 'Lists (arrays) are not part of the notation: a Declare for one was left out.' : 'Declare shapes were left out: here a variable is created the first time it is set.');
+          break;
+        case 'assign': simple('process', oneLine(a.variable) + ' ← ' + oneLine(a.expression)); break;
+        case 'input': simple('input', oneLine(a.variable)); break;
+        case 'output':
+          if (a.newline === 'False') note('An Output set not to end its line: here every Output ends the line.');
+          simple('output', oneLine(a.expression)); break;
+        case 'call': simple('process', oneLine(a.expression)); break;
+        case '(empty)': simple('process', ''); note('An empty loop was given an empty Process, to be filled in.'); break;
+        case 'if':
+          d = add('decision', oneLine(a.expression), x, y); link(pending, d); placed(d);
+          var t = seq((kid(st, 'then') || { kids: [] }).kids, x, y + ROW, [{ from: d, port: 0 }]);
+          var e = seq((kid(st, 'else') || { kids: [] }).kids, x + Math.max(1, t.w) * COL, y + ROW, [{ from: d, port: 1 }]);
+          pending = t.pending.concat(e.pending); y = Math.max(t.y, e.y, y + ROW); w = Math.max(w, Math.max(1, t.w) + e.w);
+          break;
+        case 'while':
+          d = add('decision', oneLine(a.expression), x, y); link(pending, d); placed(d);
+          b = seq(body(st), x + COL, y, [{ from: d, port: 0 }]);
+          link(b.pending, d);
+          pending = [{ from: d, port: 1 }]; y = Math.max(y + ROW, b.y); w = Math.max(w, 1 + b.w);
+          break;
+        case 'for':
+          var v = oneLine(a.variable), step = oneLine(a.step) || '1', back = a.direction === 'dec' || /^-/.test(step);
+          if (back && !/^-/.test(step)) step = '-' + step;
+          r = add('process', v + ' ← ' + oneLine(a.start), x, y); link(pending, r); placed(r);
+          d = add('decision', v + (back ? ' >= ' : ' <= ') + oneLine(a.end), x, y + ROW); edges.push({ from: r, port: 0, to: d });
+          b = seq(st.kids.filter(function (k) { return k.tag !== 'more'; }), x + COL, y + ROW, [{ from: d, port: 0 }]);
+          var inc = add('process', v + ' ← ' + v + (back ? ' - ' + step.slice(1) : ' + ' + step), x + COL, b.y);
+          link(b.pending, inc); edges.push({ from: inc, port: 0, to: d });
+          pending = [{ from: d, port: 1 }]; y = Math.max(y + 2 * ROW, b.y + ROW); w = Math.max(w, 1 + Math.max(1, b.w));
+          break;
+        case 'do':
+          b = seq(body(st), x, y, pending); placed(b.first);
+          d = add('decision', oneLine(a.expression), x, b.y); link(b.pending, d);
+          edges.push({ from: d, port: 0, to: b.first });
+          pending = [{ from: d, port: 1 }]; y = b.y + ROW; w = Math.max(w, b.w, 1);
+          break;
+        case 'more': case 'comment': break;
+        default: note('A “' + st.tag + '” shape is not something the dojo has: it was left out.');
+      }
+    });
+    return { pending: pending, y: y, w: w, first: first };
+  }
+  var params = kid(fn, 'parameters'), given = params ? kids(params, 'parameter').map(function (p) { return oneLine(p.attrs.name); }).filter(Boolean) : [];
+  var s = add('start', isMain ? '' : given.join(', '), X0, 2);
+  var r = seq((kid(fn, 'body') || { kids: [] }).kids, X0, 2 + ROW, [{ from: s, port: 0 }]);
+  var gives = oneLine(fn.attrs.variable), none = !gives || oneLine(fn.attrs.type) === 'None';
+  link(r.pending, add('end', isMain || none ? '' : gives, X0, r.y));
+  return { nodes: nodes, edges: edges };
+}
+
+/* read(text) -> { title, chart: { nodes, edges, boxes }, functions: [names, Main first], notes: [text] }
+   Throws FprgError (with a message for the user) when the file is not a Flowgorithm program. */
+function read(text) {
+  var doc = readXml(text);
+  if (doc.tag !== 'flowgorithm') fail('This is not a Flowgorithm file: it does not begin with <flowgorithm>.');
+  var fns = kids(doc, 'function');
+  if (!fns.length) fail('This Flowgorithm file holds no program.');
+  var main = fns.filter(function (f) { return oneLine(f.attrs.name).toLowerCase() === 'main'; })[0] || fns[0];
+  var notes = {}, chart = build(main, true, notes);
+  chart.boxes = fns.filter(function (f) { return f !== main; }).map(function (f) {
+    var b = build(f, false, notes);
+    return { name: oneLine(f.attrs.name), desc: '', nodes: b.nodes, edges: b.edges };
+  });
+  var title = '', at = kid(doc, 'attributes');
+  if (at) kids(at, 'attribute').forEach(function (k) { if (k.attrs.name === 'name') title = oneLine(k.attrs.value); });
+  return { title: title, chart: chart, functions: [oneLine(main.attrs.name) || 'Main'].concat(chart.boxes.map(function (b) { return b.name; })),
+    notes: Object.keys(notes).map(function (k) { return notes[k] > 1 ? k + ' (' + notes[k] + ' times)' : k; }) };
+}
+
+var FLOWFPRG = { read: read, readXml: readXml, FprgError: FprgError };
+if (typeof module !== 'undefined' && module.exports) module.exports = FLOWFPRG; else root.FLOWFPRG = FLOWFPRG;
+})(typeof window !== 'undefined' ? window : this);

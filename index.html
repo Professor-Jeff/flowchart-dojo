@@ -70,6 +70,10 @@
   .edge.sel { stroke: var(--sel); stroke-width: 3; }
   .edgehit { fill: none; stroke: transparent; stroke-width: 14; cursor: pointer; }
   .rubber { fill: none; stroke: var(--accent); stroke-width: 2; stroke-dasharray: 6 4; pointer-events: none; }
+  #importNote { position: relative; border: 1px solid #c8d7ee; background: #f2f7ff; border-radius: 8px; padding: .5rem 2.2rem .5rem .7rem; margin-bottom: .5rem; font-size: .92rem; }
+  #importNote.bad { border-color: #f1c0bb; background: #fff1f0; color: var(--bad); }
+  #importNote ul { margin: .3rem 0 0; padding-left: 1.2rem; }
+  #importNote button { position: absolute; right: .3rem; top: .3rem; border: 0; background: none; font-size: 1.1rem; line-height: 1; padding: .2rem .45rem; }
   /* the menu that comes up on an arrow: build in place */
   #ctxMenu { position: fixed; z-index: 25; display: flex; flex-direction: column; min-width: 15rem; max-width: 90vw; background: #fff; border: 1px solid var(--line); border-radius: 8px; box-shadow: 0 6px 22px rgba(0,0,0,.2); padding: .25rem; }
   #ctxMenu .head { font-size: .78rem; color: var(--muted); padding: .25rem .55rem .15rem; }
@@ -153,6 +157,7 @@
   #summary td { padding: .12rem 0; }
   #summary .good { color: var(--ok); font-weight: 600; } #summary .warn { color: var(--bad); font-weight: 600; }
   .fb.bad { background: #fff1f0; border: 1px solid #f1c0bb; color: var(--bad); border-radius: 8px; padding: .5rem .7rem; margin-bottom: .6rem; }
+  body.ro #fprgBtn, body.demo #fprgBtn, body.ro #importNote, body.demo #importNote { display: none !important; }
   body.ro #palette, body.ro #undoBtn, body.ro #redoBtn, body.ro #editBtn, body.ro #delBtn, body.ro #resetBtn, body.ro #submitBtn, body.ro #canvasCard .sep,
   body.ro details.help, body.ro #status, body.ro #howTo, body.ro #pickBar, body.ro .handle, body.ro #clearWrap { display: none !important; }
   body.ro .work { grid-template-columns: minmax(0, 1fr) 17.5rem; }
@@ -294,8 +299,10 @@
         </span>
         <button id="mermaidBtn" title="Copy this chart as Mermaid text, for pasting into notes, Markdown or slides">Copy as Mermaid</button>
         <button id="resetBtn">Start over</button>
+        <button id="fprgBtn" title="Open a program saved by Flowgorithm (a .fprg file) as a chart. The file is read on this computer and is not sent anywhere.">Open Flowgorithm file…</button><input type="file" id="fprgFile" accept=".fprg,.xml,text/xml" hidden>
         <button id="submitBtn" class="primary">Submit…</button>
       </div>
+      <div id="importNote" hidden></div>
       <div id="scroller">
         <svg id="canvas" tabindex="0" role="application" aria-label="Flow chart canvas"></svg>
         <textarea id="editor" hidden maxlength="120" spellcheck="false" autocapitalize="off" autocomplete="off" aria-label="Text of the selected shape"></textarea>
@@ -373,6 +380,7 @@
 <script src="flow-pack.js?v=2"></script>
 <script src="flow-bank.js?v=2"></script>
 <script src="flow-demo.js?v=5"></script>
+<script src="flow-fprg.js?v=1"></script>
 <script>
 (function () {
 'use strict';
@@ -1210,6 +1218,46 @@ $('zIn').onclick = function () { zoomTo(Z * 1.25); };
 $('zPct').onclick = function () { zoomTo(1); };
 $('zFit').onclick = function () { zoomFit(); };
 $('zSel').onclick = function () { zoomFit(selIds()); };
+
+/* ================= opening a Flowgorithm file =================
+   Reads a .fprg file chosen from this computer and puts its program on the
+   canvas (see flow-fprg.js). The file is read here, in the browser: it is
+   never uploaded. What the dojo cannot show is listed, not guessed at.      */
+function importNote(title, lines, bad) {
+  var box = $('importNote');
+  box.textContent = ''; box.className = bad ? 'bad' : ''; box.hidden = false;
+  var x = document.createElement('button'); x.textContent = '×'; x.title = 'Close this note'; x.setAttribute('aria-label', 'Close this note'); x.onclick = function () { box.hidden = true; };
+  var b = document.createElement('b'); b.textContent = title;
+  box.appendChild(x); box.appendChild(b);
+  if (lines.length) { var ul = document.createElement('ul'); lines.forEach(function (l) { var li = document.createElement('li'); li.textContent = l; ul.appendChild(li); }); box.appendChild(ul); }
+}
+function openFprg(text, fileName) {
+  var r;
+  try { r = FLOWFPRG.read(text); }
+  catch (e) { if (!(e instanceof FLOWFPRG.FprgError)) throw e; importNote('Could not open ' + fileName + '.', [e.message], true); return; }
+  var c = r.chart, notes = r.notes.slice(), long = 0;
+  if (c.nodes.length > LIMITS.nodes) { importNote('Could not open ' + fileName + '.', ['Its main program needs ' + c.nodes.length + ' shapes; a chart here holds at most ' + LIMITS.nodes + '.'], true); return; }
+  if (noDecision && c.nodes.some(function (n) { return n.kind === 'decision'; })) { importNote('Could not open ' + fileName + '.', ['This exercise does not use Decision shapes, and the program has some.'], true); return; }
+  if ((S.nodes.length > 2 || S.edges.length) && !confirm('Replace the chart on the canvas with the program in ' + fileName + '? (You can undo this.)')) return;
+  c.nodes.forEach(function (n) { if (n.text.length > LIMITS.nodeText) long++; });
+  if (long) notes.push(long + (long === 1 ? ' shape had' : ' shapes had') + ' more than ' + LIMITS.nodeText + ' characters of text and was cut short.');
+  if (c.boxes.length) notes.unshift('Only the main program was brought in. Its ' + (c.boxes.length === 1 ? 'function ' : c.boxes.length + ' functions (') + c.boxes.map(function (b) { return b.name; }).join(', ') + (c.boxes.length === 1 ? ' was' : ') were') + ' left behind: the page cannot show function boxes yet, so calls to ' + (c.boxes.length === 1 ? 'it' : 'them') + ' are listed under Checks.');
+  closeEditor(false); resetRun(); testRes = null;
+  fromChart({ nodes: c.nodes, edges: c.edges }); sel = null; also = { of: null, ids: [] };
+  commit(); zoomFit();
+  importNote('Opened ' + (r.title ? '“' + r.title + '”' : fileName) + ' from Flowgorithm: ' + c.nodes.length + ' shapes.', notes, false);
+}
+$('fprgBtn').onclick = function () { $('fprgFile').value = ''; $('fprgFile').click(); };
+$('fprgFile').onchange = function () {
+  var f = $('fprgFile').files[0];
+  if (!f) return;
+  if (f.size > 2000000) { importNote('Could not open ' + f.name + '.', ['It is too big to be a Flowgorithm program.'], true); return; }
+  var rd = new FileReader();
+  rd.onload = function () { openFprg(String(rd.result), f.name); };
+  rd.onerror = function () { importNote('Could not open ' + f.name + '.', ['The file could not be read.'], true); };
+  rd.readAsText(f);
+};
+window.FLOWOPEN = openFprg;      // for trying things in the console
 
 /* ================= buttons ================= */
 $('undoBtn').onclick = undo;

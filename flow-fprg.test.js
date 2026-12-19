@@ -1,0 +1,136 @@
+/* Tests for flow-fprg.js. Run with:  node flow-fprg.test.js
+   The programs below are written here in Flowgorithm's file layout; none is
+   copied from anyone's file.                                                */
+'use strict';
+var assert = require('assert');
+var FLOW = require('./flow-core.js');
+var PACK = require('./flow-pack.js');
+var FPRG = require('./flow-fprg.js');
+
+var passed = 0, failed = 0;
+function test(name, fn) {
+  try { fn(); passed++; }
+  catch (e) { failed++; console.log('FAIL  ' + name + '\n      ' + String(e.message).split('\n').join('\n      ')); }
+}
+function file(functions, title) {
+  return '<?xml version="1.0"?>\r\n<flowgorithm fileversion="2.11">\r\n  <attributes>\r\n    <attribute name="name" value="' + (title || 'Test') + '"/>\r\n' +
+    '    <attribute name="authors" value="someone"/>\r\n    <attribute name="saved" value="2026-12-18 10:00:00 AM"/>\r\n  </attributes>\r\n' + functions + '\r\n</flowgorithm>\r\n';
+}
+function main(body) { return '<function name="Main" type="None" variable="">\n<parameters/>\n<body>\n' + body + '\n</body>\n</function>'; }
+function run(chart, inputs) { var r = FLOW.finish(FLOW.start(chart, { inputs: inputs || [] })); assert.strictEqual(r.status, 'done', r.error ? r.error.msg : JSON.stringify(r.problems)); return r.out; }
+function overlaps(c) {      // no two shapes in the same place
+  var seen = {}; c.nodes.forEach(function (n) { var k = n.x + ',' + n.y; assert.ok(!seen[k], 'two shapes at ' + k); seen[k] = 1; assert.ok(n.x >= 3 && n.y >= 1); });
+}
+
+var MAX3 = file(main(
+  '<declare name="N1, N2, N3, MAX" type="Real" array="False" size=""/>\n<input variable="N1"/><input variable="N2"/><input variable="N3"/>\n' +
+  '<if expression="N1&gt;N2"><then><assign variable="MAX" expression="N1"/></then><else><assign variable="MAX" expression="N2"/></else></if>\n' +
+  '<if expression="N3 &gt; MAX"><then><assign variable="MAX" expression="N3"/></then><else/></if>\n' +
+  '<output expression="&quot;Largest: &quot; &amp; MAX" newline="True"/>'), 'Maximum of 3 numbers');
+
+test('a straight program with nested if/else becomes a chart that runs', function () {
+  var r = FPRG.read(MAX3);
+  assert.strictEqual(r.title, 'Maximum of 3 numbers');
+  assert.deepStrictEqual(r.functions, ['Main']);
+  assert.deepStrictEqual(r.chart.boxes, []);
+  assert.deepStrictEqual(FLOW.check(r.chart), []);
+  overlaps(r.chart);
+  assert.deepStrictEqual(run(r.chart, ['3', '9', '4']), ['Largest: 9']);
+  assert.deepStrictEqual(run(r.chart, ['12', '5', '7']), ['Largest: 12']);
+  assert.deepStrictEqual(run(r.chart, ['1', '2', '8']), ['Largest: 8']);
+  assert.strictEqual(r.chart.nodes.filter(function (n) { return n.kind === 'decision'; }).length, 2);
+  assert.ok(r.notes.some(function (n) { return /Declare shapes were left out/.test(n); }), r.notes.join('|'));
+  assert.strictEqual(r.chart.nodes[0].kind, 'start'); assert.strictEqual(r.chart.nodes[r.chart.nodes.length - 1].kind, 'end');
+});
+
+test('while, for (up and down) and do loops', function () {
+  var w = FPRG.read(file(main('<input variable="n"/><while expression="n &gt; 0"><output expression="n" newline="True"/><assign variable="n" expression="n - 1"/></while><output expression="&quot;Liftoff!&quot;" newline="True"/>')));
+  assert.deepStrictEqual(FLOW.check(w.chart), []); overlaps(w.chart);
+  assert.deepStrictEqual(run(w.chart, ['3']), ['3', '2', '1', 'Liftoff!']);
+  assert.deepStrictEqual(run(w.chart, ['0']), ['Liftoff!']);
+
+  var f = FPRG.read(file(main('<input variable="n"/><assign variable="total" expression="0"/><for variable="i" start="1" end="n" direction="inc" step="1"><assign variable="total" expression="total + i"/></for><output expression="total" newline="True"/>')));
+  assert.deepStrictEqual(FLOW.check(f.chart), []); overlaps(f.chart);
+  assert.deepStrictEqual(run(f.chart, ['5']), ['15']);
+  assert.deepStrictEqual(run(f.chart, ['0']), ['0']);
+
+  var down = FPRG.read(file(main('<for variable="k" start="6" end="2" direction="dec" step="2"><output expression="k" newline="True"/></for>')));
+  assert.deepStrictEqual(FLOW.check(down.chart), []);
+  assert.deepStrictEqual(run(down.chart), ['6', '4', '2']);
+  var neg = FPRG.read(file(main('<for variable="k" start="3" end="1" step="-1"><output expression="k" newline="True"/></for>')));
+  assert.deepStrictEqual(run(neg.chart), ['3', '2', '1']);
+
+  var d = FPRG.read(file(main('<assign variable="n" expression="0"/><do expression="n &lt; 3"><assign variable="n" expression="n + 1"/><output expression="n" newline="True"/></do>')));
+  assert.deepStrictEqual(FLOW.check(d.chart), []); overlaps(d.chart);
+  assert.deepStrictEqual(run(d.chart), ['1', '2', '3']);
+});
+
+test('loops inside loops and ifs inside loops keep their shapes apart', function () {
+  var body = '<for variable="i" start="1" end="3" step="1"><for variable="j" start="1" end="2" step="1">' +
+    '<if expression="(i + j) mod 2 == 0"><then><output expression="i &amp; &quot;,&quot; &amp; j" newline="True"/></then><else><assign variable="skip" expression="1"/></else></if>' +
+    '</for><while expression="false"><more/></while></for>';
+  var r = FPRG.read(file(main(body)));
+  overlaps(r.chart);
+  assert.deepStrictEqual(FLOW.check(r.chart).map(function (p) { return p.code; }), ['empty']);          // the empty while got an empty Process to fill in
+  assert.ok(r.notes.some(function (n) { return /empty loop/.test(n); }));
+  r.chart.nodes.forEach(function (n) { if (n.kind === 'process' && !n.text) n.text = 'skip ← 0'; });
+  assert.deepStrictEqual(run(r.chart), ['1,1', '2,2', '3,1']);
+});
+
+test('other functions become boxes: parameters are givens, the return variable is the result', function () {
+  var fns = main('<input variable="a"/><input variable="b"/><output expression="&quot;Larger: &quot; &amp; Larger(a, b)" newline="True"/><call expression="Show(a + b)"/>') +
+    '<function name="Larger" type="Integer" variable="m"><parameters><parameter name="x" type="Integer" array="False"/><parameter name="y" type="Integer" array="False"/></parameters>' +
+    '<body><declare name="m" type="Integer" array="False" size=""/><if expression="x &gt;= y"><then><assign variable="m" expression="x"/></then><else><assign variable="m" expression="y"/></else></if></body></function>' +
+    '<function name="Show" type="None" variable=""><parameters><parameter name="v" type="Integer" array="False"/></parameters><body><output expression="&quot;Sum: &quot; &amp; v" newline="True"/></body></function>';
+  var r = FPRG.read(file(fns));
+  assert.deepStrictEqual(r.functions, ['Main', 'Larger', 'Show']);
+  assert.strictEqual(r.chart.boxes[0].name, 'Larger'); assert.strictEqual(r.chart.boxes[0].nodes[0].text, 'x, y');
+  assert.strictEqual(r.chart.boxes[0].nodes[r.chart.boxes[0].nodes.length - 1].text, 'm');
+  assert.strictEqual(r.chart.boxes[1].nodes[0].text, 'v'); assert.strictEqual(r.chart.boxes[1].nodes[r.chart.boxes[1].nodes.length - 1].text, '');
+  assert.deepStrictEqual(FLOW.check(r.chart), []);
+  assert.deepStrictEqual(run(r.chart, ['4', '9']), ['Larger: 9', 'Sum: 13']);
+  assert.ok(FLOW.runBoxTest(r.chart, { box: 'Larger', given: ['7', '2'], result: '7' }).pass);
+  assert.ok(PACK.programToText(r.chart).length < 600);      // and it is small enough to ride in a link
+});
+
+test('what the dojo does not have is left out and reported, never guessed', function () {
+  var r = FPRG.read(file(main('<declare name="A" type="Integer" array="True" size="10"/><comment text="hello"/><turn angle="90"/><output expression="&quot;x&quot;" newline="False"/><output expression="Random(6) + 1" newline="True"/><breakpoint/>')));
+  assert.strictEqual(r.chart.nodes.length, 4);                      // Start, two Outputs, End
+  assert.ok(r.notes.some(function (n) { return /Lists \(arrays\)/.test(n); }));
+  assert.ok(r.notes.some(function (n) { return /“turn” shape/.test(n); }));
+  assert.ok(r.notes.some(function (n) { return /“breakpoint” shape/.test(n); }));
+  assert.ok(r.notes.some(function (n) { return /not to end its line/.test(n); }));
+  // a built-in function the notation lacks comes through as written and is caught by the ordinary checks
+  var p = FLOW.check(r.chart);
+  assert.strictEqual(p.length, 1); assert.ok(/Functions like Random\( \) are not part of the notation/.test(p[0].msg));
+  // several of the same note are counted, not repeated
+  var many = FPRG.read(file(main('<declare name="a" type="Integer" array="False" size=""/><declare name="b" type="Integer" array="False" size=""/><assign variable="a" expression="1"/>')));
+  assert.deepStrictEqual(many.notes, ['Declare shapes were left out: here a variable is created the first time it is set. (2 times)']);
+});
+
+test('expressions come through unchanged: entities, line breaks, spellings', function () {
+  var r = FPRG.read(file(main('<assign variable="ok" expression="n &gt; 0&#13;&#10;   &amp;&amp; (c == &quot;y&quot; || c == &apos;Y&apos;)"/><if expression="not ok and x &lt;&gt; 3"><then/><else/></if>')));
+  assert.strictEqual(r.chart.nodes[1].text, 'ok ← n > 0 && (c == "y" || c == \'Y\')');
+  assert.strictEqual(r.chart.nodes[2].text, 'not ok and x <> 3');
+  assert.ok(FLOW.parseNode('process', r.chart.nodes[1].text).ok);
+  assert.ok(FLOW.parseNode('decision', r.chart.nodes[2].text).ok);
+});
+
+test('files that are not Flowgorithm programs are refused with a plain message', function () {
+  function refused(text, re) { try { FPRG.read(text); } catch (e) { assert.ok(e instanceof FPRG.FprgError, String(e)); assert.ok(re.test(e.message), e.message); return; } assert.fail('should have been refused'); }
+  refused('', /not a well-formed XML file/);
+  refused('hello', /not a well-formed XML file/);
+  refused('<html><body>hi</body></html>', /not a Flowgorithm file/);
+  refused('<flowgorithm fileversion="2.11"><attributes/></flowgorithm>', /holds no program/);
+  refused('<flowgorithm><function name="Main"><body><if expression="x"></body></function></flowgorithm>', /not a well-formed XML file/);
+  refused('<flowgorithm><function name="Main">', /not a well-formed XML file/);
+  refused('<flowgorithm></flowgorithm><flowgorithm></flowgorithm>', /not a well-formed XML file/);
+  // a program with no function called Main: the first function is taken as the chart
+  var r = FPRG.read('<flowgorithm><function name="Begin" type="None" variable=""><parameters/><body><output expression="1" newline="True"/></body></function></flowgorithm>');
+  assert.deepStrictEqual(r.functions, ['Begin']); assert.deepStrictEqual(run(r.chart), ['1']);
+  // comments and a doctype in the file are skipped
+  assert.deepStrictEqual(run(FPRG.read('<?xml version="1.0"?><!-- saved --><flowgorithm fileversion="4.2"><!-- x --><function name="Main" type="None" variable=""><parameters/><body><output expression="2" newline="True"/></body></function></flowgorithm>').chart), ['2']);
+});
+
+console.log(passed + ' passed, ' + failed + ' failed');
+process.exit(failed ? 1 : 0);
