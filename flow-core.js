@@ -25,7 +25,7 @@ var WORDS = { 'true': ['bool', true], 'false': ['bool', false], 'and': ['op', 'a
   'not': ['op', 'not'], 'div': ['op', 'div'], 'mod': ['op', 'mod'] };
 var TWO = { '<=': '<=', '>=': '>=', '==': '==', '!=': '!=', '<>': '!=', '&&': 'and', '||': 'or', '//': 'div' };
 var ONE = { '+': '+', '-': '-', '*': '*', '/': '/', '(': '(', ')': ')', ',': ',', '<': '<', '>': '>', '=': '=',
-  '!': '!', '%': 'mod', '←': '<-', '≠': '!=', '≤': '<=', '≥': '>=', '×': '*', '÷': '/' };
+  '!': '!', '%': 'mod', '&': '&', '←': '<-', '≠': '!=', '≤': '<=', '≥': '>=', '×': '*', '÷': '/' };
 
 function tokenize(src) {
   // curly quotes (tablets type them) count as straight ones
@@ -94,11 +94,17 @@ Parser.prototype.cmpOp = function () {
   this.i++; return CMP[t.v];
 };
 Parser.prototype.cmp = function () {
-  var a = this.add(), op = this.cmpOp();
+  var a = this.cat(), op = this.cmpOp();
   if (!op) return a;
-  a = { k: 'bin', op: op, a: a, b: this.add() };
+  a = { k: 'bin', op: op, a: a, b: this.cat() };
   var t = this.peek();
   if (t.t === 'op' && CMP[t.v]) fail('Compare two things at a time. Join comparisons with "and".');
+  return a;
+};
+/* & joins any two values as text. It is worked out after + and -, so  "Total: " & a + b  joins the sum. */
+Parser.prototype.cat = function () {
+  var a = this.add();
+  while (this.take('&')) a = { k: 'bin', op: '&', a: a, b: this.add() };
   return a;
 };
 Parser.prototype.add = function () {
@@ -297,6 +303,7 @@ function evalExpr(e, vars, call) {
           if (typeof a === 'number' && typeof b === 'number') return finite(a + b);
           fail('+ needs two numbers or two pieces of text, but got ' + kindOf(a) + ' and ' + kindOf(b) + '.');
           break;
+        case '&': return fmt(a) + fmt(b);      // "Total: " & 5 is the text Total: 5
         case '-': return finite(num(a, '-') - num(b, '-'));
         case '*': return finite(num(a, '*') * num(b, '*'));
         case '/': case 'div': case 'mod':

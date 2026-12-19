@@ -70,6 +70,13 @@
   .edge.sel { stroke: var(--sel); stroke-width: 3; }
   .edgehit { fill: none; stroke: transparent; stroke-width: 14; cursor: pointer; }
   .rubber { fill: none; stroke: var(--accent); stroke-width: 2; stroke-dasharray: 6 4; pointer-events: none; }
+  /* the menu that comes up on an arrow: build in place */
+  #ctxMenu { position: fixed; z-index: 25; display: flex; flex-direction: column; min-width: 15rem; max-width: 90vw; background: #fff; border: 1px solid var(--line); border-radius: 8px; box-shadow: 0 6px 22px rgba(0,0,0,.2); padding: .25rem; }
+  #ctxMenu .head { font-size: .78rem; color: var(--muted); padding: .25rem .55rem .15rem; }
+  #ctxMenu button { border: 0; text-align: left; display: flex; gap: .55rem; align-items: center; padding: .32rem .55rem; }
+  #ctxMenu button svg { width: 46px; height: 20px; flex: none; }
+  #ctxMenu button small { display: block; color: var(--muted); font-size: .78rem; }
+  #ctxMenu hr { border: 0; border-top: 1px solid var(--line); margin: .2rem 0; width: 100%; }
   #edHint { position: absolute; z-index: 5; font-size: .84rem; line-height: 1.35; padding: .35rem .55rem; border-radius: 6px; background: #1f2328; color: #fff; box-shadow: 0 4px 12px rgba(0,0,0,.2); pointer-events: none; }
   #edHint code { font: 12px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; background: rgba(255,255,255,.16); padding: 0 .25rem; border-radius: 3px; white-space: nowrap; }
   #edHint small { display: block; opacity: .7; margin-top: .15rem; font-size: .78rem; }
@@ -293,6 +300,7 @@
         <svg id="canvas" tabindex="0" role="application" aria-label="Flow chart canvas"></svg>
         <textarea id="editor" hidden maxlength="120" spellcheck="false" autocapitalize="off" autocomplete="off" aria-label="Text of the selected shape"></textarea>
         <div id="edHint" hidden></div>
+        <div id="ctxMenu" hidden role="menu" aria-label="Insert on this arrow"></div>
       </div>
       <div id="status" aria-live="polite"></div>
       <div id="submitBox" hidden>
@@ -316,9 +324,10 @@
           <tr><td><b>Output</b></td><td>what to write: <code>total</code> or <code>"Sum:", a + b</code></td></tr>
           <tr><td><b>Process</b></td><td>set a value, one per line: <code>total ← total + n</code> (you can type <code>&lt;-</code> or <code>=</code> for the arrow)</td></tr>
           <tr><td><b>Decision</b></td><td>a yes/no question: <code>n mod 2 = 0</code>, <code>a &gt;= b and a &gt;= c</code></td></tr>
-          <tr><td><b>Arithmetic</b></td><td><code>+ - * /</code>, and <code>div</code> and <code>mod</code> for whole-number division and remainder. <code>/</code> always gives the exact answer (7 / 2 is 3.5).</td></tr>
+          <tr><td><b>Arithmetic</b></td><td><code>+ - * /</code>, and <code>div</code> and <code>mod</code> for whole-number division and remainder. <code>/</code> always gives the exact answer (7 / 2 is 3.5). <code>&amp;</code> joins values as text: <code>"Total: " &amp; total</code>.</td></tr>
           <tr><td><b>Negatives</b></td><td><code>div</code> rounds down and <code>mod</code> takes the sign of the divisor: -7 div 3 is -3 and -7 mod 3 is 2 (as in Python; C++ gives -2 and -1).</td></tr>
           <tr><td><b>Keys</b></td><td>Delete removes the selection, Enter edits, arrow keys nudge a shape, ⌘Z / Ctrl+Z undoes.</td></tr>
+          <tr><td><b>Build in place</b></td><td>Right-click an arrow (or double-click it) to put a shape on it, already wired in. <b>If</b> and <b>Loop</b> put in the whole pattern.</td></tr>
           <tr><td><b>Selecting</b></td><td>Drag across the empty background to draw a box round shapes. ⌘A / Ctrl+A selects every shape; Shift-click adds a shape or takes it out. Selected shapes move, nudge and delete together.</td></tr>
           <tr><td><b>View</b></td><td>Hold the space bar and drag to move the view around (or drag with the middle mouse button, or scroll). ⌘ / Ctrl with <code>+</code>, <code>-</code> or <code>0</code> zooms in, out or back to 100% (so does ⌘ / Ctrl with the scroll wheel, or a pinch on a trackpad). Shift+1 shows the whole chart, Shift+2 the selected shapes.</td></tr>
         </table>
@@ -360,7 +369,7 @@
 <footer>Your chart is saved in this browser only. Nothing is sent anywhere.<span id="clearWrap"> · <a href="#" id="clearLink">Clear my saved work</a></span> · <a href="#" id="keyLink">instructor</a> <span id="keyBox" hidden><input type="password" id="keyInput" placeholder="instructor key" aria-label="Instructor key"> <button id="keyGo">Unlock</button> <span id="keyMsg"></span></span></footer>
 
 <script src="dojo-core.js?v=1"></script>
-<script src="flow-core.js?v=4"></script>
+<script src="flow-core.js?v=5"></script>
 <script src="flow-pack.js?v=2"></script>
 <script src="flow-bank.js?v=2"></script>
 <script src="flow-demo.js?v=5"></script>
@@ -504,7 +513,16 @@ function anchor(n, g, side) {
     side === 'l' ? { x: cx - g.w / 2 + inset, y: cy } : { x: cx + g.w / 2 - inset, y: cy };
 }
 /* where the drag-handle of a port sits: bottom, and for a Decision's "no", the right corner */
-function handleAt(n, g, port) { return anchor(n, g, n.kind === 'decision' && port === 1 ? 'r' : 'b'); }
+/* where a shape's dot sits. R: the sides the arrows were given (see routes). A dot whose arrow is drawn sits where that arrow leaves,
+   so a Decision's Y and N are always on their own arrows; a dot with no arrow yet sits underneath (a Decision's N: at the right),
+   or on the other of those two sides when the Decision's drawn arrow has taken it. */
+function handleAt(n, g, port, R) {
+  var r = R && R[n.id + ':' + port];
+  if (r) return anchor(n, g, r.s);
+  var side = n.kind === 'decision' && port === 1 ? 'r' : 'b', other = R && n.kind === 'decision' ? R[n.id + ':' + (1 - port)] : null;
+  if (other && other.s === side) side = side === 'r' ? 'b' : 'r';
+  return anchor(n, g, side);
+}
 
 /* ================= where arrows leave and arrive =================
    An arrow leaves from the side of its shape that faces where it is going,
@@ -595,7 +613,7 @@ function render() {
     var top = -(g.lines.length * LH) / 2 + g.cap / 2 + 12.5;
     g.lines.forEach(function (l, i) { el('text', { x: 0, y: top + i * LH, 'text-anchor': 'middle', 'class': g.empty ? 'ph' : '' }, grp, l); });
     for (var port = 0; port < PORTS[n.kind]; port++) {
-      var h = handleAt(n, g, port), dec = n.kind === 'decision';
+      var h = handleAt(n, g, port, R), dec = n.kind === 'decision';
       var hg = el('g', { 'class': 'handle' + (edgeOf(n.id, port) ? '' : ' need'), 'data-handle': port, 'data-node': n.id, transform: 'translate(' + (h.x - n.x * CELL) + ',' + (h.y - n.y * CELL) + ')' }, grp);
       el('title', {}, hg, dec ? (port === 0 ? 'Drag to the shape that comes next when the answer is yes' : 'Drag to the shape that comes next when the answer is no') : 'Drag to the shape that comes next');
       el('circle', { r: dec ? 8 : 6.5 }, hg);
@@ -605,7 +623,7 @@ function render() {
 
   if (drag && drag.type === 'box' && drag.moved) el('rect', { x: Math.min(drag.x0, drag.x1), y: Math.min(drag.y0, drag.y1), width: Math.abs(drag.x1 - drag.x0), height: Math.abs(drag.y1 - drag.y0), 'class': 'marquee' }, svg);
   if (drag && drag.type === 'wire') {
-    var fn = byId(drag.from), hp = handleAt(fn, G[fn.id], drag.port);
+    var fn = byId(drag.from), hp = handleAt(fn, G[fn.id], drag.port, R);
     el('path', { d: 'M' + hp.x + ',' + hp.y + 'L' + drag.x + ',' + drag.y, 'class': 'rubber' }, svg);
   }
   chrome();
@@ -633,7 +651,7 @@ function chrome() {
     else if (!r) msg = 'This ' + NAME[n.kind] + ' is empty. Double-click it (or press Enter) to type in it.';
     else msg = NAME[n.kind] + ' selected. Drag it to move it, drag from its dot to draw an arrow.';
   } else if (n) msg = NAME[n.kind] + ' selected.' + (n.kind === 'start' ? ' Drag from its dot to the first step.' : '');
-  else if (sel) msg = 'Arrow selected. Press Delete to remove it, or drag from the dot again to point it somewhere else.';
+  else if (sel) msg = 'Arrow selected. Right-click it (or double-click) to put a shape in here. Delete removes it; drag from the dot again to point it somewhere else.';
   else if (full) msg = 'The chart is full (' + LIMITS.nodes + ' shapes).';
   st.textContent = msg; st.className = bad ? 'bad' : '';
 }
@@ -912,7 +930,11 @@ svg.addEventListener('pointerdown', function (ev) {
     if (at < 0 || ids.length < 2) { sel = { type: 'node', id: n.id }; also = { of: null, ids: [] }; ids = [n.id]; }      // pressing one of several selected shapes keeps them all, to drag together
     drag = { type: 'move', id: n.id, sx: p.x, sy: p.y, moved: false, from: ids.map(function (id) { var m = byId(id); return { id: id, x: m.x, y: m.y }; }) };
   } else if (eg) {
-    var k = eg.getAttribute('data-edge').split(':'); sel = { type: 'edge', from: Number(k[0]), port: Number(k[1]) };
+    var k = eg.getAttribute('data-edge').split(':'), key = k.join(':'), stamp = Date.now();
+    sel = { type: 'edge', from: Number(k[0]), port: Number(k[1]) };
+    /* two quick presses on the same arrow open its menu (the canvas is redrawn between them, so the browser's own double-click does not see one arrow) */
+    if (edgeTap.key === key && stamp - edgeTap.at < 450) { edgeTap.key = null; svg.focus({ preventScroll: true }); openMenu(sel.from, sel.port, ev.clientX, ev.clientY); return; }
+    edgeTap = { key: key, at: stamp };
   } else sel = null;
   if (drag) { try { svg.setPointerCapture(ev.pointerId); } catch (e) {} ev.preventDefault(); }
   svg.focus({ preventScroll: true });
@@ -966,6 +988,88 @@ function endDrag(ev, cancelled) {
 }
 svg.addEventListener('pointerup', function (ev) { endDrag(ev, false); });
 svg.addEventListener('pointercancel', function (ev) { endDrag(ev, true); });
+
+/* ================= build in place =================
+   Right-click an arrow (or double-click it) and choose what goes there. The
+   arrow is cut and the new shape is wired in: nothing has to be dragged or
+   reconnected. "If" and "Loop" put in a whole pattern, already wired.        */
+var edgeTap = { key: null, at: 0 };
+var INSERTS = [
+  { what: 'input', label: 'Input' }, { what: 'output', label: 'Output' }, { what: 'process', label: 'Process' },
+  { what: 'decision', label: 'Decision', note: 'Its yes arrow carries on; you draw the no arrow' },
+  null,
+  { what: 'if', icon: 'decision', label: 'If', note: 'A Decision with a step on its yes side; both ways rejoin' },
+  { what: 'loop', icon: 'decision', label: 'Loop', note: 'A Decision that repeats a step until the answer is no' }
+];
+function closeMenu() { $('ctxMenu').hidden = true; }
+function openMenu(from, port, cx, cy) {
+  var m = $('ctxMenu');
+  if (readOnly || !edgeOf(from, port)) return;
+  closeEditor(true);
+  sel = { type: 'edge', from: from, port: port }; render();
+  m.textContent = '';
+  var head = document.createElement('div'); head.className = 'head'; head.textContent = 'Put in on this arrow'; m.appendChild(head);
+  INSERTS.forEach(function (it) {
+    if (!it) { m.appendChild(document.createElement('hr')); return; }
+    var kind = it.icon || it.what;
+    if (kind === 'decision' && noDecision) return;
+    var b = document.createElement('button'), icon = document.createElementNS(NS, 'svg'), text = document.createElement('span');
+    icon.setAttribute('viewBox', '-42 -17 84 34');
+    el('path', { d: shapePath(kind, kind === 'decision' ? 70 : 72, kind === 'decision' ? 30 : 26), 'class': 'shape' }, el('g', { 'class': 'node k-' + kind }, icon));
+    b.setAttribute('role', 'menuitem'); b.appendChild(icon);
+    text.textContent = it.label;
+    if (it.note) { var sm = document.createElement('small'); sm.textContent = it.note; text.appendChild(sm); }
+    b.appendChild(text);
+    b.onclick = function () { closeMenu(); insertOnArrow(from, port, it.what); };
+    m.appendChild(b);
+  });
+  if (m.lastChild.tagName === 'HR') m.removeChild(m.lastChild);
+  m.hidden = false;
+  var r = m.getBoundingClientRect();                                  // keep it on the screen
+  m.style.left = Math.max(4, Math.min(cx, innerWidth - r.width - 4)) + 'px';
+  m.style.top = Math.max(4, Math.min(cy, innerHeight - r.height - 4)) + 'px';
+  var first = m.querySelector('button'); if (first) first.focus({ preventScroll: true });
+}
+/* cut the arrow from -> to and wire the new shape or pattern into the gap, moving the shapes below down when there is no room */
+function insertOnArrow(from, port, what) {
+  var e = edgeOf(from, port);
+  if (!e || readOnly) return;
+  var a = byId(e.from), b = byId(e.to), extra = what === 'if' || what === 'loop' ? 2 : 1, ROW = 6;
+  if (S.nodes.length + extra > LIMITS.nodes) { $('status').textContent = 'The chart is full (' + LIMITS.nodes + ' shapes).'; $('status').className = 'bad'; return; }
+  var x, y;
+  if (b.y > a.y) {                                    // the usual case: the arrow leads down the page
+    var rows = what === 'if' ? 2 : 1, need = ROW * (rows + 1), short = need - (b.y - a.y);
+    if (short > 0) { var floor = b.y; S.nodes.forEach(function (n) { if (n.y >= floor) n.y = clamp(n.y + short, 1, MAXY); }); }      // make room: everything from the target down moves
+    if (a.x === b.x) { x = a.x; y = a.y + ROW; } else { x = b.x; y = b.y - ROW * rows; }                                         // straight down the column, or just above the target
+  } else { x = Math.round((a.x + b.x) / 2); y = Math.round((a.y + b.y) / 2); }                                                   // an arrow going back or sideways: halfway along it
+  var focus;
+  if (what === 'if') {
+    var d = addNode('decision', x, y), t = addNode('process', x, y + ROW);
+    setEdge(a.id, port, d.id); setEdge(d.id, 0, t.id); setEdge(t.id, 0, b.id); setEdge(d.id, 1, b.id);
+    focus = d;
+  } else if (what === 'loop') {
+    var q = addNode('decision', x, y), body = addNode('process', x + 16, y);
+    setEdge(a.id, port, q.id); setEdge(q.id, 0, body.id); setEdge(body.id, 0, q.id); setEdge(q.id, 1, b.id);
+    focus = q;
+  } else {
+    focus = addNode(what, x, y);
+    setEdge(a.id, port, focus.id); setEdge(focus.id, 0, b.id);          // a Decision's yes arrow carries on; its no arrow is left to draw
+  }
+  sel = { type: 'node', id: focus.id }; also = { of: null, ids: [] };
+  commit(); reveal(focus.id);
+  openEditor(focus.id);
+}
+svg.addEventListener('contextmenu', function (ev) {
+  var eg = ev.target.closest ? ev.target.closest('.edgehit') : null;
+  if (!eg || readOnly) return;
+  ev.preventDefault();
+  var k = eg.getAttribute('data-edge').split(':');
+  openMenu(Number(k[0]), Number(k[1]), ev.clientX, ev.clientY);
+});
+document.addEventListener('pointerdown', function (ev) { if (!$('ctxMenu').hidden && !ev.target.closest('#ctxMenu')) closeMenu(); }, true);
+document.addEventListener('keydown', function (ev) { if (ev.key === 'Escape' && !$('ctxMenu').hidden) { closeMenu(); svg.focus({ preventScroll: true }); ev.stopPropagation(); } }, true);
+window.addEventListener('scroll', closeMenu, true);
+window.addEventListener('resize', closeMenu);
 
 /* ================= keyboard ================= */
 function deleteSelection() {

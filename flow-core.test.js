@@ -395,6 +395,18 @@ test('check: an arrow from a shape back to itself is a problem, and the chart wi
   assert.deepStrictEqual(FLOW.check(c), []);
 });
 
+test('& joins any two values as text', function () {
+  function out(text, inputs) { var c = { nodes: [{ kind: 'start', text: '' }, { kind: 'input', text: 'n' }, { kind: 'output', text: text }, { kind: 'end', text: '' }], edges: [{ from: 0, port: 0, to: 1 }, { from: 1, port: 0, to: 2 }, { from: 2, port: 0, to: 3 }] };
+    var r = FLOW.finish(FLOW.start(c, { inputs: inputs || ['7'] })); assert.strictEqual(r.status, 'done', r.error && r.error.msg); return r.out[0]; }
+  assert.strictEqual(out('"Your guess of " & n & " is too low."'), 'Your guess of 7 is too low.');
+  assert.strictEqual(out('n & n + 1'), '78');                 // arithmetic first, then the join
+  assert.strictEqual(out('"a" & 1 + 2 * 3'), 'a7');
+  assert.strictEqual(out('"n" & n = "n7"'), 'true');          // and joining comes before comparing
+  assert.strictEqual(out('"is even: " & (n mod 2 = 0)'), 'is even: false');
+  assert.strictEqual(out('1.5 & "x"'), '1.5x');
+  assert.ok(FLOW.parseNode('decision', 'a > 0 && b > 0').ok);   // && is still "and"
+});
+
 /* ================= function boxes ================= */
 function N(kind, text) { return { kind: kind, text: text || '' }; }
 function chain(nodes) { var e = []; for (var i = 0; i + 1 < nodes.length; i++) e.push({ from: i, port: 0, to: i + 1 }); return { nodes: nodes, edges: e }; }

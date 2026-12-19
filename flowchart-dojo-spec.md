@@ -93,6 +93,9 @@ Decision nodes
 Arithmetic
 - + - * / with the usual precedence and parentheses.
 - / is always true division (7 / 2 is 3.5).
+- & joins any two values as text: "Total: " & total. It is worked out
+  after + and -, and before comparisons (as in Flowgorithm and BASIC).
+  + still joins two pieces of text, and still refuses text with a number.
 - div is whole-number division and mod is the remainder. These two words
   exist so the notation does not inherit either language's rules for /.
 - On negative numbers div and mod follow the Python (mathematical) rule:
@@ -436,6 +439,29 @@ COPY AS MERMAID (as built)
 - Characters Mermaid would misread (quotes, <, >, &, #) are written as
   Mermaid entity codes, and line breaks as <br/>.
 
+
+BUILD IN PLACE (as built)
+-------------------------
+- A second way to build, beside dragging shapes and drawing arrows:
+  right-click an arrow (or press it twice quickly) and a menu of shapes
+  comes up. The chosen shape is put on that arrow, already wired in, and
+  opens for typing. Both ways can be mixed freely in one chart.
+- The menu: Input, Output, Process, Decision, and two patterns.
+    If    a Decision with an empty Process on its yes side; both ways
+          rejoin at the shape the arrow pointed to.
+    Loop  a Decision with an empty Process beside it; yes goes to the
+          Process, the Process goes back to the Decision, and no carries
+          on to the shape the arrow pointed to.
+  A plain Decision's yes arrow carries on; its no arrow is left to draw.
+- When the arrow leads down the page and there is no room, the target
+  and every shape at or below it move down. On an arrow that goes back
+  or sideways the new shape goes halfway along it and nothing moves.
+- The patterns add no new kind of shape: a loop is still a Decision
+  with an arrow that goes back. One undo removes a whole insert.
+- A Decision's Y and N dots now sit where their arrows actually leave
+  the shape, so the letters always match the arrows.
+- With "no Decision" set on an assignment, the menu offers only Input,
+  Output and Process.
 
 ZOOM, PAN AND SELECTING SEVERAL SHAPES (as built)
 -------------------------------------------------
