@@ -26,7 +26,7 @@ var WORDS = { 'true': ['bool', true], 'false': ['bool', false], 'and': ['op', 'a
 var TWO = { '<=': '<=', '>=': '>=', '==': '==', '!=': '!=', '<>': '!=', '&&': 'and', '||': 'or', '//': 'div', '**': '^' };
 var ONE = { '+': '+', '-': '-', '*': '*', '/': '/', '(': '(', ')': ')', ',': ',', '<': '<', '>': '>', '=': '=',
   '!': '!', '%': 'mod', '&': '&', '←': '<-', '≠': '!=', '≤': '<=', '≥': '>=', '×': '*', '÷': '/',
-  '^': '^', '↑': '^', '¬': '!', '∧': 'and', '∨': 'or' };
+  '^': '^', '↑': '^', '¬': '!', '∧': 'and', '∨': 'or', '[': '[', ']': ']' };
 var NAME_RE = /^[\p{L}_][\p{L}\p{N}_]*/u;      // a name: a letter (of any alphabet) or _, then letters, digits and _
 
 function tokenize(src) {
@@ -140,7 +140,21 @@ Parser.prototype.unary = function () {
   if (this.take('!')) return { k: 'un', op: 'not', a: this.unary() };
   return this.primary();
 };
+/* a value, then any number of [place] after it:  scores[i]  grid[r][c]  */
 Parser.prototype.primary = function () {
+  var a = this.atom();
+  while (this.isOp('[')) {
+    var from = this.peek().pos;
+    this.i++;
+    if (this.isOp(']')) fail('Say which item between the [ ], like  scores[0]');
+    var ix = this.expr();
+    if (this.isOp(',')) fail('One place at a time between [ ], like  grid[r][c]');
+    if (!this.take(']')) fail('A [ is missing its closing ].');
+    a = { k: 'idx', a: a, i: ix, pos: from };
+  }
+  return a;
+};
+Parser.prototype.atom = function () {
   var t = this.peek();
   if (t.t === 'num' || t.t === 'str' || t.t === 'bool') { this.i++; return { k: 'val', v: t.v }; }
   if (t.t === 'id') {
@@ -153,7 +167,17 @@ Parser.prototype.primary = function () {
     if (!this.take(')')) fail('A ( is missing its closing ).');
     return e;
   }
+  if (this.take('[')) {                           // a list written out: [3, 1, 2]
+    var items = [];
+    if (!this.take(']')) {
+      do { items.push(this.expr()); } while (this.take(','));
+      if (!this.take(']')) fail('A [ is missing its closing ].');
+    }
+    if (items.length > LIST_MAX) fail('A list holds at most ' + LIST_MAX + ' items.');
+    return { k: 'list', items: items };
+  }
   if (t.t === 'end') fail('Something is missing at the end.');
+  if (t.t === 'op' && t.v === ']') fail('There is a ] with no matching [.');
   fail('Did not expect ' + this.show() + ' here.');
 };
 function hasBox(boxes, name) { return !!boxes && Object.prototype.hasOwnProperty.call(boxes, name); }
@@ -171,7 +195,8 @@ function noBox(boxes, name) {
    The ones Flowgorithm has, under the same names, so a chart brought in from
    it runs. Names are read in any mix of capitals. A function of the chart's
    own with the same name is used instead. n: how many values each takes.    */
-var rand = Math.random;
+var rand = Math.random, LIST_MAX = 1000;      // LIST_MAX: the most items a list can hold
+function isList(v) { return Array.isArray(v); }
 function needNum(v, f) { if (typeof v !== 'number') fail(f + ' needs a number, but got ' + kindOf(v) + ' (' + show(v) + ').'); return v; }
 function needText(v, f) { if (typeof v !== 'string') fail(f + ' needs text, but got ' + kindOf(v) + ' (' + show(v) + ').'); return v; }
 function needWhole(v, f, what) { needNum(v, f); if (!Number.isInteger(v)) fail(f + ' needs a whole number for ' + what + ', but got ' + show(v) + '.'); return v; }
@@ -195,7 +220,13 @@ var BUILTIN = {
   ln: maths('Ln', Math.log, function (x) { return x > 0; }, 'needs a number above zero'),
   log: maths('Log', Math.log, function (x) { return x > 0; }, 'needs a number above zero'),
   log10: maths('Log10', Math.log10, function (x) { return x > 0; }, 'needs a number above zero'),
-  len: { n: 1, fn: function (a) { return needText(a[0], 'Len').length; } },
+  len: { n: 1, fn: function (a) { return isList(a[0]) ? a[0].length : needText(a[0], 'Len').length; } },
+  size: { n: 1, fn: function (a) { if (!isList(a[0])) fail('Size needs a list, but got ' + kindOf(a[0]) + ' (' + show(a[0]) + ').'); return a[0].length; } },
+  list: { n: 1, fn: function (a) {
+    var n = needWhole(a[0], 'List', 'how many items');
+    if (n < 0 || n > LIST_MAX) fail('List makes a list of 0 to ' + LIST_MAX + ' items, but was asked for ' + n + '.');
+    return new Array(n).fill(undefined);
+  } },
   char: { n: 2, fn: function (a) {
     var t = needText(a[0], 'Char'), i = needWhole(a[1], 'Char', 'the place');
     if (i < 0 || i >= t.length) fail('Char: there is no place ' + i + ' in ' + show(t) + ' (places are counted from 0 to ' + (t.length - 1) + ').');
@@ -218,7 +249,7 @@ var BUILTIN = {
   } }
 };
 var BUILTIN_NAME = { abs: 'Abs', sgn: 'Sgn', int: 'Int', sqrt: 'Sqrt', sin: 'Sin', cos: 'Cos', tan: 'Tan', arcsin: 'ArcSin', arccos: 'ArcCos', arctan: 'ArcTan', ln: 'Ln', log: 'Log', log10: 'Log10',
-  len: 'Len', char: 'Char', tochar: 'ToChar', tocode: 'ToCode', tostring: 'ToString', tointeger: 'ToInteger', toreal: 'ToReal', tofixed: 'ToFixed', random: 'Random' };
+  len: 'Len', size: 'Size', list: 'List', char: 'Char', tochar: 'ToChar', tocode: 'ToCode', tostring: 'ToString', tointeger: 'ToInteger', toreal: 'ToReal', tofixed: 'ToFixed', random: 'Random' };
 function builtin(name) { var low = name.replace(/\u0130/g, 'I').replace(/\u0131/g, 'i').toLowerCase();      // a Turkish keyboard's dotted capital I and dotless i
   return Object.prototype.hasOwnProperty.call(BUILTIN, low) ? low : null; }
 function values(n) { return n === 1 ? '1 value' : n + ' values'; }
@@ -248,6 +279,7 @@ Parser.prototype.finish = function () {
   if (this.atEnd()) return;
   var t = this.peek();
   if (t.t === 'op' && t.v === ')') fail('There is a ) with no matching (.');
+  if (t.t === 'op' && t.v === ']') fail('There is a ] with no matching [.');
   fail('Did not expect ' + this.show() + ' here.');
 };
 
@@ -265,6 +297,16 @@ function parseAssign(line, boxes) {
     var c = p.primary();
     if (!p.atEnd()) fail('A Process line either sets a value or calls a function on its own.');
     return { call: c };
+  }
+  if (t1.t === 'op' && t1.v === '[') {            // sets one item of a list: scores[i] ← 0
+    var target = p.primary();
+    if (target.k !== 'idx') fail(hint);
+    if (!(p.take('<-') || p.take('=') || (p.isOp('<') && toks[p.i + 1].t === 'op' && toks[p.i + 1].v === '-' && toks[p.i + 1].pos === toks[p.i].end && (p.i += 2)))) {
+      if (p.isOp('==')) fail('A Process box sets a value. Use a single = or ← here.');
+      fail('To set an item of a list, write  ' + t0.v + '[0] ← 5');
+    }
+    var val = p.expr(); p.finish();
+    return { target: target, expr: val };
   }
   if (t1.t === 'id') fail('Just write the name, like  ' + t1.v + ' ← 0  (no types needed).');
   if (t1.t === 'op' && t1.v === '==') fail('A Process box sets a value. Use a single = or ← here.');
@@ -335,6 +377,11 @@ function parseNode(kind, text, ctx) {
       return { ok: true, ast: commaList(p, function () {
         var t = p.peek();
         if (t.t !== 'id') fail(namesHint);
+        if (toks[p.i + 1].t === 'op' && toks[p.i + 1].v === '[') {          // read into one item of a list: scores[i]
+          var item = p.primary();
+          if (!p.atEnd() && !p.isOp(',')) fail(namesHint);
+          return { target: item, text: text.slice(t.pos, p.peek().pos).trim() };
+        }
         p.i++;
         if (!p.atEnd() && !p.isOp(',')) fail(namesHint);
         return t.v;
@@ -348,15 +395,27 @@ function parseNode(kind, text, ctx) {
 }
 
 /* ================= working out values ================= */
-function kindOf(v) { return typeof v === 'number' ? 'a number' : typeof v === 'string' ? 'text' : 'true/false'; }
+function kindOf(v) { return isList(v) ? 'a list' : v === undefined ? 'nothing' : typeof v === 'number' ? 'a number' : typeof v === 'string' ? 'text' : 'true/false'; }
 function fmtNum(n) { return Number.isInteger(n) ? String(n) : String(parseFloat(n.toPrecision(12))); }
-function fmt(v) { return typeof v === 'number' ? fmtNum(v) : String(v); }
+function fmt(v) {                                  // a list is shown as [3, "a", _] where _ is an item with no value yet
+  if (isList(v)) return '[' + v.map(function (x) { return x === undefined ? '_' : show(x); }).join(', ') + ']';
+  return typeof v === 'number' ? fmtNum(v) : String(v);
+}
 function show(v) { return typeof v === 'string' ? '"' + v + '"' : fmt(v); }
 var OP_NAME = { '+': '+', '-': '-', '*': '*', '/': '/', div: 'div', mod: 'mod', neg: '-', '^': '^' };
 
 function num(v, op) { if (typeof v !== 'number') fail(OP_NAME[op] + ' needs numbers, but got ' + kindOf(v) + ' (' + show(v) + ').'); return v; }
 function bool(v, op) { if (typeof v !== 'boolean') fail('"' + op + '" needs true/false values, but got ' + kindOf(v) + ' (' + show(v) + ').'); return v; }
 function finite(n) { if (!isFinite(n)) fail('That number is too large.'); return n; }
+
+/* which item of which list  name[place]  means -> { list, at, name }. Places count from 0. */
+function place(e, vars, call) {
+  var list = evalExpr(e.a, vars, call), at = evalExpr(e.i, vars, call), name = e.a.k === 'var' ? e.a.n : 'the list';
+  if (!isList(list)) fail(typeof list === 'string' ? 'To take one character of a text use Char(' + name + ', place). [ ] is for lists.' : name + ' is ' + kindOf(list) + ' (' + show(list) + '), not a list, so it has no items.');
+  if (typeof at !== 'number' || !Number.isInteger(at)) fail('The place in ' + name + '[ ] must be a whole number, but got ' + show(at) + '.');
+  if (at < 0 || at >= list.length) fail(list.length ? 'There is no ' + name + '[' + at + ']: its ' + list.length + (list.length === 1 ? ' item is' : ' items are') + ' numbered 0 to ' + (list.length - 1) + '.' : 'There is no ' + name + '[' + at + ']: the list is empty.');
+  return { list: list, at: at, name: name };
+}
 
 /* call(e, values): asked for the value of a call to a box. Without it, calls cannot be worked out. */
 function evalExpr(e, vars, call) {
@@ -371,6 +430,12 @@ function evalExpr(e, vars, call) {
       return vars[e.n];
     case 'fn':
       return BUILTIN[e.f].fn(e.args.map(function (x) { return evalExpr(x, vars, call); }));
+    case 'list':
+      return e.items.map(function (x) { return evalExpr(x, vars, call); });
+    case 'idx':
+      var slot = place(e, vars, call), got = slot.list[slot.at];
+      if (got === undefined) fail(slot.name + '[' + slot.at + '] has no value yet.');
+      return got;
     case 'call':
       var given = e.args.map(function (x) { return evalExpr(x, vars, call); });
       if (!call) fail('A function cannot be called here.');
@@ -407,6 +472,7 @@ function evalExpr(e, vars, call) {
           var r = a % b;
           return (r !== 0 && (r < 0) !== (b < 0)) ? r + b : r + 0;   // + 0 turns -0 into 0
         default:
+          if (isList(a) || isList(b)) fail('Lists cannot be compared whole. Compare their items one at a time.');
           if (typeof a !== typeof b) fail('Cannot compare ' + kindOf(a) + ' (' + show(a) + ') with ' + kindOf(b) + ' (' + show(b) + ').');
           if (e.op === '==') return a === b;
           if (e.op === '!=') return a !== b;
@@ -543,6 +609,14 @@ function launch(chart, opts, entry, given) {
      When the box comes back its answer is kept in F.calls and the value is worked out again from the start, this time finding the answer there. */
   function answer(e, args) { if (F.ci < F.calls.length) return F.calls[F.ci++]; throw new NeedCall(e.box, args); }
   function ev(expr) { F.ci = 0; return evalExpr(expr, F.vars, answer); }
+  /* set one item of a list: the list, the place and the value are all worked out before anything is stored */
+  function put(target, expr, take) {
+    F.ci = 0;
+    var slot = place(target, F.vars, answer), v = expr ? evalExpr(expr, F.vars, answer) : take();
+    slot.list[slot.at] = v;
+    var root = target; while (root.k === 'idx') root = root.a;
+    if (root.k === 'var') run.changed.push(root.n);
+  }
 
   run.step = function () {
     if (run.status !== 'running') return run;
@@ -563,7 +637,9 @@ function launch(chart, opts, entry, given) {
         case 'process':
           for (; F.sub < nd.ast.length; F.sub++) {
             var line = nd.ast[F.sub];
-            if (line.call) ev(line.call); else set(line.name, ev(line.expr));
+            if (line.call) ev(line.call);
+            else if (line.target) put(line.target, line.expr);
+            else set(line.name, ev(line.expr));
             F.calls = [];
           }
           go(0); break;
@@ -579,10 +655,11 @@ function launch(chart, opts, entry, given) {
         case 'input':
           for (; F.sub < nd.ast.length; F.sub++) {
             if (used >= inputs.length) {
-              if (opts.interactive) { run.status = 'waiting'; run.want = nd.ast[F.sub]; F.mid = true; return run; }
+              if (opts.interactive) { run.status = 'waiting'; run.want = typeof nd.ast[F.sub] === 'string' ? nd.ast[F.sub] : nd.ast[F.sub].text; F.mid = true; return run; }
               fail('The chart asked for more input than was given.');
             }
-            set(nd.ast[F.sub], coerceInput(inputs[used++]));
+            if (typeof nd.ast[F.sub] === 'string') set(nd.ast[F.sub], coerceInput(inputs[used++]));
+            else { put(nd.ast[F.sub].target, null, function () { return coerceInput(inputs[used++]); }); F.calls = []; }
           }
           go(0); break;
       }
@@ -689,6 +766,6 @@ function toMermaid(chart) {
 }
 
 var FLOW = { BUILTINS: Object.keys(BUILTIN_NAME).map(function (k) { return BUILTIN_NAME[k]; }), setRandom: function (fn) { rand = fn || Math.random; }, toMermaid: toMermaid, startBox: startBox, runBoxTest: runBoxTest, DEPTH_LIMIT: DEPTH_LIMIT, STEP_LIMIT: STEP_LIMIT, PORTS: PORTS, parseNode: parseNode, compile: compile, check: check, start: start, finish: finish,
-  runTest: runTest, compareOutput: compareOutput, coerceInput: coerceInput, fmt: fmt, evalExpr: evalExpr };
+  runTest: runTest, compareOutput: compareOutput, coerceInput: coerceInput, fmt: fmt, show: show, LIST_MAX: LIST_MAX, evalExpr: evalExpr };
 if (typeof module !== 'undefined' && module.exports) module.exports = FLOW; else root.FLOW = FLOW;
 })(typeof window !== 'undefined' ? window : this);

@@ -112,6 +112,34 @@ Arithmetic
 - pi can be used without being set (π too). A chart that sets its own pi
   uses that instead.
 
+Lists (built)
+- A list is a value that holds several values, numbered from 0 (as in
+  Python, C++ and Flowgorithm). It can hold numbers, text, true/false
+  and other lists, mixed.
+- Written out:  scores ← [90, 75, 60]   An empty list is [].
+- Made empty at a given size:  scores ← List(3)  . Its items have no
+  value yet, and reading one before it is set is a run error, the same
+  rule as for a variable.
+- One item:  scores[i]  . Set one:  scores[i] ← 100  . Read into one:
+  an Input of  scores[i]  . A list of lists is reached with  grid[r][c] .
+- Size(scores), or Len(scores), is how many items it holds.
+- A list has a fixed size once made. There is no append yet.
+- The place must be a whole number from 0 to size - 1. Anything else is a
+  run error that says how the items are numbered. Negative places do not
+  count from the end, and a place with a fraction is not rounded.
+- A list is shared, not copied:  b ← a  makes b another name for the
+  same list, and a function handed a list changes the caller's list (as
+  Python lists and Flowgorithm arrays do).
+- A function can give a list back as its result, which is how a function
+  gives back more than one value:  End  [low, high] .
+- An Output of a list writes it as [3, "a", _], where _ is an item with
+  no value yet. The Variables panel shows it the same way.
+- Whole lists cannot be compared with = ; items are compared one by one.
+  Text is not a list: one character is Char(s, i).
+- At most 1,000 items in a list.
+- Not yet: lists as a test's given values or expected result for a
+  function test.
+
 Built-in functions
 - The same names and meanings as Flowgorithm's, so that charts brought in
   from it run. Capitals do not matter. A function of the chart's own with
@@ -128,8 +156,7 @@ Built-in functions
   on its own.
 - Each refuses the wrong kind or number of values with a message that
   names the function (Sqrt of a negative, Char past the end of the text).
-- Not built yet from Flowgorithm's list: Size and EOF, which belong to
-  lists and files.
+- Not built from Flowgorithm's list: EOF, which belongs to files.
 - A call finds the chart's own function whatever capitals it is typed in
   (as in Flowgorithm), unless two functions differ only in capitals, when
   the exact spelling is needed. Variable names are still case-sensitive.
@@ -597,9 +624,12 @@ OPENING A FLOWGORITHM FILE (as built)
     for      a Process (set the counter), a Decision, the body, and a
              Process that steps the counter and leads back
     do       the body, then a Decision whose yes arrow goes back up
-- Left out, and said so in a note above the canvas: Declare shapes
-  (a variable here is created when first set), lists (arrays), an Output
-  that does not end its line, and shapes the dojo has no equal for
+- A Declare for an array becomes a Process that makes a list of that
+  size (a ← List(10)), in the same place, with a note. Indexed
+  assignments and inputs (w[i]) and Size come over as written.
+- Left out, and said so in a note above the canvas: Declare shapes for
+  ordinary variables (a variable here is created when first set), an
+  Output that does not end its line, and shapes the dojo has no equal for
   (turtle graphics, files). Comments and breakpoints are dropped without
   a note, since they do nothing when the chart runs. An empty loop gets
   an empty Process.
@@ -607,14 +637,18 @@ OPENING A FLOWGORITHM FILE (as built)
   (==, !=, <>, &&, ||, and, or, not, mod, %, & for joining text) are
   all part of the notation, and so are power (^) and its built-in
   functions (see Built-in functions). Anything that is not, such as
-  a[i], Size or EOF, arrives as typed and is caught by the ordinary
+  EOF, arrives as typed and is caught by the ordinary
   checks. A Call written without brackets (Greet) is given them
   (Greet()). Flowgorithm ignores capitals in variable names and the dojo
   does not.
 - Measured on 149 real .fprg files from public repositories (December
-  2026): all open, and 106 run as imported (it was 69 before powers and
-  built-in functions). Lists account for nearly all the rest. The files
-  are not kept in the repository. See flowgorithm-assessment.md.
+  2026): all open, and 138 have nothing listed under Checks (69 before
+  powers and built-in functions, 106 before lists). Fed small numbers as
+  input, 108 of those run to End. Most of the rest stop because a
+  variable Flowgorithm declares as String was read as a number here, or
+  because its names ignore capitals: the Declare's type and the capitals
+  rule are the next gap. The files
+  are not kept in the repository.
 - The function called Main becomes the chart. Every other function
   becomes a function on its own tab: its parameters are the function's givens and
   its return variable is the function's result.

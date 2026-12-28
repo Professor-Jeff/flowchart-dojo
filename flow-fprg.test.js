@@ -95,8 +95,9 @@ test('other functions become boxes: parameters are givens, the return variable i
 
 test('what the dojo does not have is left out and reported, never guessed', function () {
   var r = FPRG.read(file(main('<declare name="A" type="Integer" array="True" size="10"/><comment text="hello"/><turn angle="90"/><output expression="&quot;x&quot;" newline="False"/><output expression="Random(6) + 1" newline="True"/><breakpoint/>')));
-  assert.strictEqual(r.chart.nodes.length, 4);                      // Start, two Outputs, End
-  assert.ok(r.notes.some(function (n) { return /Lists \(arrays\)/.test(n); }));
+  assert.strictEqual(r.chart.nodes.length, 5);                      // Start, the list's Process, two Outputs, End
+  assert.strictEqual(r.chart.nodes[1].text, 'A ← List(10)');
+  assert.ok(r.notes.some(function (n) { return /became a Process that makes a list/.test(n); }));
   assert.ok(r.notes.some(function (n) { return /“turn” shape/.test(n); }));
   assert.ok(!r.notes.some(function (n) { return /breakpoint/.test(n); }));      // a breakpoint is dropped without comment
   assert.ok(r.notes.some(function (n) { return /not to end its line/.test(n); }));
@@ -111,6 +112,24 @@ test('what the dojo does not have is left out and reported, never guessed', func
   // several of the same note are counted, not repeated
   var many = FPRG.read(file(main('<declare name="a" type="Integer" array="False" size=""/><declare name="b" type="Integer" array="False" size=""/><assign variable="a" expression="1"/>')));
   assert.deepStrictEqual(many.notes, ['Declare shapes were left out: here a variable is created the first time it is set. (2 times)']);
+});
+
+test('arrays come in as lists and run', function () {
+  var body = '<declare name="w, v" type="Integer" array="True" size="n"/><declare name="i" type="Integer" array="False" size=""/>' +
+    '<for variable="i" start="0" end="Size(w) - 1" direction="inc" step="1"><assign variable="w[i]" expression="i * i"/></for>' +
+    '<input variable="v[0]"/><call expression="Bump(w, 2)"/><output expression="w[2] &amp; &quot; &quot; &amp; v[0] &amp; &quot; &quot; &amp; Total(w)" newline="True"/>';
+  var fns = '<function name="Main" type="None" variable=""><parameters/><body><declare name="n" type="Integer" array="False" size=""/><assign variable="n" expression="4"/>' + body + '</body></function>' +
+    '<function name="Bump" type="None" variable=""><parameters><parameter name="a" type="Integer" array="True"/><parameter name="k" type="Integer" array="False"/></parameters><body><assign variable="a[k]" expression="a[k] + 100"/></body></function>' +
+    '<function name="Total" type="Integer" variable="t"><parameters><parameter name="a" type="Integer" array="True"/></parameters><body><assign variable="t" expression="0"/><for variable="j" start="0" end="Size(a) - 1" direction="inc" step="1"><assign variable="t" expression="t + a[j]"/></for></body></function>';
+  var r = FPRG.read(file(fns));
+  assert.strictEqual(r.chart.nodes[2].text, 'w ← List(n)\nv ← List(n)');
+  assert.deepStrictEqual(FLOW.check(r.chart), []);
+  // the function changed the caller's list, as in Flowgorithm: 0 + 1 + 104 + 9
+  assert.deepStrictEqual(FLOW.finish(FLOW.start(r.chart, { inputs: ['7'] })).out, ['104 7 114']);
+  // the oldest files declare an array as variables="name[size]"
+  var old = FPRG.read(file(main('<declare variables="x[3]" type="Integer"/><assign variable="x[1]" expression="5"/><output expression="x[1]"/>')));
+  assert.strictEqual(old.chart.nodes[1].text, 'x ← List(3)');
+  assert.deepStrictEqual(FLOW.finish(FLOW.start(old.chart)).out, ['5']);
 });
 
 test('expressions come through unchanged: entities, line breaks, spellings', function () {

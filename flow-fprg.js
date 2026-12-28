@@ -92,7 +92,12 @@ function build(fn, isMain, notes) {
       var a = st.attrs, d, b, r;
       switch (st.tag) {
         case 'declare':
-          note(a.array === 'True' ? 'Lists (arrays) are not part of the notation: a Declare for one was left out.' : 'Declare shapes were left out: here a variable is created the first time it is set.');
+          /* an array Declare becomes  name ← List(size) . The oldest files write it as variables="name[size]" */
+          var arrays = [], old = /^\s*([^\[\],]+)\[(.+)\]\s*$/.exec(a.variables || '');
+          if (a.array === 'True') oneLine(a.name).split(',').forEach(function (nm) { if (nm.trim()) arrays.push(nm.trim() + ' ← List(' + (oneLine(a.size) || '0') + ')'); });
+          else if (a.name === undefined && old) arrays.push(old[1].trim() + ' ← List(' + oneLine(old[2]) + ')');
+          if (arrays.length) { simple('process', arrays.join('\n')); note('A Declare for an array became a Process that makes a list of that size, like  a ← List(10)'); }
+          else note('Declare shapes were left out: here a variable is created the first time it is set.');
           break;
         case 'assign': simple('process', oneLine(a.variable) + ' ← ' + oneLine(a.expression)); break;
         case 'input': simple('input', oneLine(a.variable)); break;

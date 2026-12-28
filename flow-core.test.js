@@ -624,5 +624,59 @@ test('names may use letters of any alphabet; the extra operator signs read as th
   assert.ok(/start with a digit/.test(bad('output', '2ü')));
 });
 
+/* ---- lists ---- */
+function runOf(nodes, inputs) { var r = FLOW.finish(FLOW.start(chain([N('start')].concat(nodes).concat([N('end')])), { inputs: inputs || [] })); return r.status === 'done' ? r.out : 'ERROR: ' + (r.error ? r.error.msg : r.status); }
+test('lists: written out, made empty, read, set, sized, shown', function () {
+  assert.deepStrictEqual(runOf([N('process', 'a ← [3, 1, 2]\nb ← List(3)\nb[0] ← "x"\nb[2] = a[0] + a[2]\na[1] <- 10'), N('output', 'a'), N('output', 'b'), N('output', 'Size(a), Len(b), a[1] + a[2]'), N('output', '"L: " & a'), N('output', '[]'), N('output', '[1, 2][1]')]),
+    ['[3, 10, 2]', '["x", _, 5]', '3 3 12', 'L: [3, 10, 2]', '[]', '2']);
+  // a list of lists
+  assert.deepStrictEqual(runOf([N('process', 'g ← [[1, 2], [3, 4]]\ng[1][0] ← 9'), N('output', 'g[1][0] + g[0][1]'), N('output', 'g')]), ['11', '[[1, 2], [9, 4]]']);
+});
+test('lists: a loop fills and adds up', function () {
+  var c = { nodes: [N('start'), N('input', 'n'), N('process', 'a ← List(n)\ni ← 0\ntotal ← 0'), N('decision', 'i < Size(a)'), N('process', 'a[i] ← i * i\ntotal ← total + a[i]\ni ← i + 1'), N('output', 'total, a'), N('end')],
+    edges: [{ from: 0, port: 0, to: 1 }, { from: 1, port: 0, to: 2 }, { from: 2, port: 0, to: 3 }, { from: 3, port: 0, to: 4 }, { from: 4, port: 0, to: 3 }, { from: 3, port: 1, to: 5 }, { from: 5, port: 0, to: 6 }] };
+  assert.deepStrictEqual(FLOW.check(c), []);
+  assert.deepStrictEqual(FLOW.finish(FLOW.start(c, { inputs: ['4'] })).out, ['14 [0, 1, 4, 9]']);
+});
+test('lists: Input reads into an item; the variables that changed are reported', function () {
+  var c = chain([N('start'), N('process', 'a ← List(2)'), N('input', 'a[0], a[1], k'), N('output', 'a[0] + a[1] + k'), N('end')]);
+  assert.deepStrictEqual(FLOW.finish(FLOW.start(c, { inputs: ['1', '2', '3'] })).out, ['6']);
+  var run = FLOW.start(c, { interactive: true }); run.step(); run.step(); run.step();
+  assert.strictEqual(run.status, 'waiting'); assert.strictEqual(run.want, 'a[0]');
+  run.provide('5'); assert.strictEqual(run.want, 'a[1]'); run.provide('6'); assert.strictEqual(run.want, 'k'); run.provide('7');
+  assert.deepStrictEqual(run.changed, ['a', 'a', 'k']);
+  assert.deepStrictEqual(FLOW.finish(run).out, ['18']);
+});
+test('lists: mistakes are explained', function () {
+  assert.ok(/There is no a\[3\]: its 3 items are numbered 0 to 2\./.test(runOf([N('process', 'a ← [1, 2, 3]'), N('output', 'a[3]')])));
+  assert.ok(/There is no a\[-1\]/.test(runOf([N('process', 'a ← [1]\na[-1] ← 0'), N('output', '1')])));
+  assert.ok(/a\[1\] has no value yet/.test(runOf([N('process', 'a ← List(2)'), N('output', 'a[1]')])));
+  assert.ok(/must be a whole number, but got 1.5/.test(runOf([N('process', 'a ← [1, 2]'), N('output', 'a[1.5]')])));
+  assert.ok(/n is a number \(5\), not a list/.test(runOf([N('process', 'n ← 5'), N('output', 'n[0]')])));
+  assert.ok(/use Char\(s, place\)/.test(runOf([N('process', 's ← "hi"'), N('output', 's[0]')])));
+  assert.ok(/the list is empty/.test(runOf([N('process', 'a ← []'), N('output', 'a[0]')])));
+  assert.ok(/Lists cannot be compared whole/.test(runOf([N('process', 'a ← [1]\nb ← [1]'), N('output', 'a = b')])));
+  assert.ok(/needs numbers, but got a list/.test(runOf([N('process', 'a ← [1]'), N('output', 'a * 2')])));
+  assert.ok(/List makes a list of 0 to 1000 items, but was asked for 5000/.test(runOf([N('process', 'a ← List(5000)'), N('output', '1')])));
+  assert.ok(/Size needs a list/.test(runOf([N('output', 'Size(3)')])));
+  assert.ok(/missing its closing \]/.test(bad('output', 'a[1')));
+  assert.ok(/Say which item/.test(bad('output', 'a[]')));
+  assert.ok(/One place at a time/.test(bad('output', 'a[1, 2]')));
+  assert.ok(/\] with no matching \[/.test(bad('output', 'a]')));
+  assert.ok(/To set an item of a list/.test(bad('process', 'a[0] + 1')));
+  assert.ok(/Use a single = or ←/.test(bad('process', 'a[0] == 1')));
+});
+test('lists: a function is handed the list itself and can give one back', function () {
+  var fill = box('fill', [N('start', 'a, v'), N('process', 'a[0] ← v'), N('end', '')]);
+  var pair = box('minmax', [N('start', 'a, b'), N('decision', 'a < b'), N('end', '[a, b]'), N('end', '[b, a]')]);
+  pair.edges = [{ from: 0, port: 0, to: 1 }, { from: 1, port: 0, to: 2 }, { from: 1, port: 1, to: 3 }];
+  var c = withBoxes(chain([N('start'), N('process', 'x ← [0, 0]\nfill(x, 7)\nm ← minmax(9, 4)'), N('output', 'x[0], m[0], m[1], minmax(1, 2)[1]'), N('end')]), [fill, pair]);
+  assert.deepStrictEqual(FLOW.check(c), []);
+  assert.deepStrictEqual(FLOW.finish(FLOW.start(c)).out, ['7 4 9 2']);
+  // an item set from a call to a function: nothing is stored until the call has come back
+  var sq = withBoxes(chain([N('start'), N('process', 'a ← List(2)\na[square(1)] ← square(3)'), N('output', 'a'), N('end')]), [SQUARE()]);
+  assert.deepStrictEqual(FLOW.finish(FLOW.start(sq)).out, ['[_, 9]']);
+});
+
 console.log(passed + ' passed, ' + failed + ' failed');
 process.exit(failed ? 1 : 0);
