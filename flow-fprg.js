@@ -93,19 +93,34 @@ function canon(text, vars, fns) {
 }
 
 /* -> { nodes, edges } for one function; notes: things to tell the user (a Set-like object of text -> count) */
-function build(fn, isMain, notes, fns) {
+var REAL_FN = { sqrt: 1, sin: 1, cos: 1, tan: 1, arcsin: 1, arccos: 1, arctan: 1, ln: 1, log: 1, log10: 1, toreal: 1 };
+function build(fn, isMain, notes, fns, ftypes) {
+  ftypes = ftypes || {};
   var nodes = [], edges = [], vars = Object.create(null);
   fns = fns || {};
   function oneLine(s) { return canon(raw(s), vars, fns); }
-  /* the spellings to keep: parameters and the return variable first, then every Declare, wherever it sits */
-  (kid(fn, 'parameters') ? kids(kid(fn, 'parameters'), 'parameter') : []).forEach(function (p) { oneLine(p.attrs.name); });
-  if (raw(fn.attrs.type) !== 'None') oneLine(fn.attrs.variable);
+  /* the spellings to keep, and each variable's Flowgorithm type: parameters and the return variable first, then every Declare, wherever it sits */
+  var types = Object.create(null);
+  function typed(name, type) { var n = oneLine(name); if (n) types[n.toLowerCase()] = raw(type); }
+  (kid(fn, 'parameters') ? kids(kid(fn, 'parameters'), 'parameter') : []).forEach(function (p) { typed(p.attrs.name, p.attrs.type); });
+  if (raw(fn.attrs.type) !== 'None') typed(fn.attrs.variable, fn.attrs.type);
   (function declared(list) {
     list.forEach(function (st) {
-      if (st.tag === 'declare') { var nm = st.attrs.name !== undefined ? st.attrs.name : String(st.attrs.variables || '').replace(/\[[^\]]*\]/g, ''); raw(nm).split(',').forEach(function (x) { if (x.trim()) oneLine(x.trim()); }); }
+      if (st.tag === 'declare') { var nm = st.attrs.name !== undefined ? st.attrs.name : String(st.attrs.variables || '').replace(/\[[^\]]*\]/g, ''); raw(nm).split(',').forEach(function (x) { if (x.trim()) typed(x.trim(), st.attrs.type); }); }
       declared(st.kids);
     });
   })((kid(fn, 'body') || { kids: [] }).kids);
+  function typeOf(target) { return types[target.replace(/\[.*$/, '').trim().toLowerCase()]; }
+  /* could this value have a fraction? Division, a power, a decimal point, pi, a Real variable, or a function that gives a Real */
+  function fractional(expr) {
+    var bare = expr.replace(/"[^"]*"|'[^']*'/g, '""'), yes = /[\/^]|\d\.\d|(^|[^\w.])\.\d/.test(bare);
+    bare.replace(/[\p{L}_][\p{L}\p{N}_]*/gu, function (w, at) {
+      var low = w.toLowerCase(), call = /^\s*\(/.test(bare.slice(at + w.length));
+      if (call ? (ftypes[low] === 'Real' || REAL_FN[low]) : (low === 'pi' || types[low] === 'Real')) yes = true;
+      return w;
+    });
+    return yes;
+  }
   function note(msg) { notes[msg] = (notes[msg] || 0) + 1; }
   function add(kind, text, x, y) { nodes.push({ kind: kind, text: text, x: x, y: y }); return nodes.length - 1; }
   function link(pending, to) { pending.forEach(function (p) { edges.push({ from: p.from, port: p.port, to: to }); }); }
@@ -127,8 +142,16 @@ function build(fn, isMain, notes, fns) {
           if (arrays.length) { simple('process', arrays.join('\n')); note('A Declare for an array became a Process that makes a list of that size, like  a ← List(10)'); }
           else note('Declare shapes were left out: here a variable is created the first time it is set.');
           break;
-        case 'assign': simple('process', oneLine(a.variable) + ' ← ' + oneLine(a.expression)); break;
-        case 'input': simple('input', oneLine(a.variable)); break;
+        case 'assign':
+          /* Flowgorithm drops the fraction when a value goes into an Integer variable. Here that is said in the chart, with Int( ), where it could matter */
+          d = oneLine(a.expression);
+          if (typeOf(oneLine(a.variable)) === 'Integer' && fractional(d)) { d = 'Int(' + d + ')'; note('A value set into a whole-number (Integer) variable was wrapped in Int( ), which drops the fraction as Flowgorithm does.'); }
+          simple('process', oneLine(a.variable) + ' ← ' + d); break;
+        case 'input':
+          simple('input', oneLine(a.variable));
+          /* Flowgorithm keeps whatever is typed into a String variable as text, digits included. Here 12 typed at an Input is a number, so it is turned back into text */
+          if (typeOf(oneLine(a.variable)) === 'String') { simple('process', oneLine(a.variable) + ' ← ToString(' + oneLine(a.variable) + ')'); note('An Input into a text (String) variable is followed by a Process that turns the value into text with ToString( ), so that digits typed there are text, as in Flowgorithm.'); }
+          break;
         case 'output':
           if (a.newline === 'False') note('An Output set not to end its line: here every Output ends the line.');
           simple('output', oneLine(a.expression)); break;
@@ -184,11 +207,11 @@ function read(text) {
   var fns = kids(doc, 'function');
   if (!fns.length) fail('This Flowgorithm file holds no program.');
   var main = fns.filter(function (f) { return oneLine(f.attrs.name).toLowerCase() === 'main'; })[0] || fns[0];
-  var names = Object.create(null);
-  fns.forEach(function (f) { var nm = oneLine(f.attrs.name); if (f !== main && nm && !names[nm.toLowerCase()]) names[nm.toLowerCase()] = nm; });
-  var notes = {}, chart = build(main, true, notes, names);
+  var names = Object.create(null), ftypes = Object.create(null);
+  fns.forEach(function (f) { var nm = oneLine(f.attrs.name); if (f !== main && nm && !names[nm.toLowerCase()]) { names[nm.toLowerCase()] = nm; ftypes[nm.toLowerCase()] = oneLine(f.attrs.type); } });
+  var notes = {}, chart = build(main, true, notes, names, ftypes);
   chart.boxes = fns.filter(function (f) { return f !== main; }).map(function (f) {
-    var b = build(f, false, notes, names);
+    var b = build(f, false, notes, names, ftypes);
     return { name: oneLine(f.attrs.name), desc: '', nodes: b.nodes, edges: b.edges };
   });
   var title = '', at = kid(doc, 'attributes');

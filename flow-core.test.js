@@ -188,13 +188,26 @@ test('number formatting', function () {
   assert.strictEqual(FLOW.fmt(true), 'true');
   assert.strictEqual(FLOW.fmt('hi'), 'hi');
 });
-test('input values: numbers become numbers, the rest is text', function () {
+test('input values are read like the same characters in a shape: number, true/false, quoted text, else text', function () {
   assert.strictEqual(FLOW.coerceInput('42'), 42);
   assert.strictEqual(FLOW.coerceInput(' -3.5 '), -3.5);
   assert.strictEqual(FLOW.coerceInput(7), 7);
   assert.strictEqual(FLOW.coerceInput('yes'), 'yes');
-  assert.strictEqual(FLOW.coerceInput('true'), 'true');
+  assert.strictEqual(FLOW.coerceInput('true'), true);
+  assert.strictEqual(FLOW.coerceInput(' FALSE '), false);
+  assert.strictEqual(FLOW.coerceInput('"true"'), 'true');
+  assert.strictEqual(FLOW.coerceInput('"5"'), '5');
+  assert.strictEqual(FLOW.coerceInput("'007'"), '007');
+  assert.strictEqual(FLOW.coerceInput('\u201c12\u201d'), '12');           // curly quotes from a tablet
+  assert.strictEqual(FLOW.coerceInput('""'), '');
+  assert.strictEqual(FLOW.coerceInput('Ada Lovelace'), 'Ada Lovelace');
+  assert.strictEqual(FLOW.coerceInput('"a" and "b"'), '"a" and "b"');    // not one quoted text: kept as typed
+  assert.strictEqual(FLOW.coerceInput('"'), '"');
+  assert.strictEqual(FLOW.coerceInput('5.0'), 5);
   assert.strictEqual(FLOW.coerceInput('1e5'), '1e5');
+  var c = chain([N('start'), N('input', 'ok, code'), N('decision', 'ok and code = "5"'), N('output', '"yes"'), N('end')]);
+  c.edges.push({ from: 2, port: 1, to: 4 });
+  assert.deepStrictEqual(FLOW.finish(FLOW.start(c, { inputs: ['true', '"5"'] })).out, ['yes']);
 });
 
 /* ---------------- checking a chart ---------------- */

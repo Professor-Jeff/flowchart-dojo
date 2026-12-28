@@ -490,11 +490,16 @@ function evalExpr(e, vars, call) {
   }
 }
 
-/* an input value that reads as a number becomes a number; anything else is text */
+/* An input value is read the way the same characters would be read in a shape: 5 is a number, true and false are
+   true/false values, and "5" in quotes is the text 5. Anything else is text as typed, so a name needs no quotes. */
 function coerceInput(v) {
-  if (typeof v === 'number') return v;
-  var s = String(v).trim();
-  return /^[+-]?(\d+\.?\d*|\.\d+)$/.test(s) ? Number(s) : s;
+  if (typeof v !== 'string') return v;
+  var s = v.trim().replace(/[\u201c\u201d]/g, '"').replace(/[\u2018\u2019]/g, "'");
+  if (/^[+-]?(\d+\.?\d*|\.\d+)$/.test(s)) return Number(s);
+  if (/^true$/i.test(s)) return true;
+  if (/^false$/i.test(s)) return false;
+  if (s.length >= 2 && (s[0] === '"' || s[0] === "'") && s[s.length - 1] === s[0] && s.indexOf(s[0], 1) === s.length - 1) return s.slice(1, -1);
+  return s;
 }
 
 /* ================= checking a chart ================= */

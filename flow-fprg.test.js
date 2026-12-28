@@ -153,6 +153,25 @@ test('names that differ only in capitals are given one spelling, as Flowgorithm 
   assert.deepStrictEqual(FLOW.finish(FLOW.start(r.chart)).out, ['total and Count: 64true', '6', 'true']);
 });
 
+test('Flowgorithm\u2019s types are kept where they change the answer: Integer drops the fraction, String input stays text', function () {
+  var fns = '<function name="Main" type="None" variable=""><parameters/><body>' +
+    '<declare name="half, n, k" type="Integer" array="False" size=""/><declare name="r" type="Real" array="False" size=""/><declare name="choice" type="String" array="False" size=""/><declare name="w" type="Integer" array="True" size="2"/>' +
+    '<input variable="n"/><input variable="choice"/>' +
+    '<assign variable="half" expression="n / 2"/><assign variable="r" expression="n / 2"/><assign variable="k" expression="n + 1"/><assign variable="k" expression="k * r"/>' +
+    '<assign variable="w[0]" expression="Sqrt(n)"/><assign variable="w[1]" expression="Avg(n, 2)"/><assign variable="k" expression="Twice(k) + Len(&quot;a/b 1.5&quot;)"/>' +
+    '<if expression="choice == &quot;7&quot;"><then><output expression="half &amp; &quot; &quot; &amp; r &amp; &quot; &quot; &amp; w[0] &amp; &quot; &quot; &amp; w[1] &amp; &quot; &quot; &amp; k" newline="True"/></then><else/></if></body></function>' +
+    '<function name="Avg" type="Real" variable="m"><parameters><parameter name="a" type="Integer" array="False"/><parameter name="b" type="Integer" array="False"/></parameters><body><assign variable="m" expression="(a + b) / 2"/></body></function>' +
+    '<function name="Twice" type="Integer" variable="t"><parameters><parameter name="a" type="Integer" array="False"/></parameters><body><assign variable="t" expression="a * 2"/></body></function>';
+  var r = FPRG.read(file(fns)), texts = r.chart.nodes.map(function (n) { return n.text; });
+  assert.deepStrictEqual(texts.slice(1, 12), ['w \u2190 List(2)', 'n', 'choice', 'choice \u2190 ToString(choice)', 'half \u2190 Int(n / 2)', 'r \u2190 n / 2', 'k \u2190 n + 1', 'k \u2190 Int(k * r)',
+    'w[0] \u2190 Int(Sqrt(n))', 'w[1] \u2190 Int(Avg(n, 2))', 'k \u2190 Twice(k) + Len("a/b 1.5")']);
+  assert.strictEqual(r.chart.boxes[0].nodes[1].text, 'm \u2190 (a + b) / 2');      // a Real is left alone
+  assert.ok(r.notes.some(function (n) { return /wrapped in Int\( \)/.test(n); }) && r.notes.some(function (n) { return /ToString\( \)/.test(n); }));
+  assert.deepStrictEqual(FLOW.check(r.chart), []);
+  // 7 typed into the String variable is the text "7"; 7 / 2 in an Integer is 3
+  assert.deepStrictEqual(FLOW.finish(FLOW.start(r.chart, { inputs: ['7', '7'] })).out, ['3 3.5 2 4 63']);
+});
+
 test('expressions come through unchanged: entities, line breaks, spellings', function () {
   var r = FPRG.read(file(main('<assign variable="ok" expression="n &gt; 0&#13;&#10;   &amp;&amp; (c == &quot;y&quot; || c == &apos;Y&apos;)"/><if expression="not ok and x &lt;&gt; 3"><then/><else/></if>')));
   assert.strictEqual(r.chart.nodes[1].text, 'ok ← n > 0 && (c == "y" || c == \'Y\')');

@@ -187,8 +187,17 @@ Capitals (decided December 2026)
 
 Input nodes
 - One or more variable names, separated by commas. Each takes the next
-  input value. A value that reads as a number becomes a number; anything
-  else is a string.
+  input value.
+- LITERAL RULE (decided December 2026). The way a value is written says
+  what kind it is, and there are no type names. An input value is read
+  as the same characters would be read in a shape: 5 or 2.5 is a number,
+  true or false (any capitals) is a true/false value, and "5" or "true"
+  in quotes is that text without the quotes. Anything else is text as
+  typed, so a name or a sentence needs no quotes. The same rule reads
+  the input values of a test.
+- There is one kind of number: 5 and 5.0 are the same value and both
+  print as 5. Whole-number behaviour is asked for with div, mod and
+  Int( ), not by how the number is written.
 
 Output nodes
 - One or more expressions, separated by commas. Each Output node writes
@@ -660,6 +669,18 @@ OPENING A FLOWGORITHM FILE (as built)
   EOF, arrives as typed and is caught by the ordinary
   checks. A Call written without brackets (Greet) is given them
   (Greet()).
+- TYPES ARE AN IMPORT-ONLY DETAIL (decided December 2026). The notation
+  has no declared types, so where a Flowgorithm type would change the
+  answer the importer says it in the chart, in ordinary notation:
+  - A value assigned to an Integer variable (or an item of an Integer
+    array) that could have a fraction is wrapped in Int( ): half ← Int(n
+    / 2). "Could have a fraction" means it holds / or ^, a decimal
+    point, pi, a Real variable, or a function that gives a Real.
+  - An Input into a String variable is followed by a Process that turns
+    the value into text: choice ← ToString(choice). Digits typed there
+    are then text, as in Flowgorithm. Leading zeros are lost this way
+    (007 becomes "7") unless the value is typed in quotes.
+  Each adds a note above the canvas. Real and Boolean need nothing.
 - Flowgorithm ignores capitals in names and the dojo does not, so each
   name is given one spelling as the file is read: the spelling in its
   Declare (or parameter list, or where it is first met), and a call
@@ -668,10 +689,9 @@ OPENING A FLOWGORITHM FILE (as built)
 - Measured on 149 real .fprg files from public repositories (December
   2026): all open, and 138 have nothing listed under Checks (69 before
   powers and built-in functions, 106 before lists). Fed small numbers as
-  input, 113 of those run to End (108 before names were given one
-  spelling). Most of the rest stop because a variable Flowgorithm
-  declares as String was read as a number here: the Declare's type is
-  the next gap. The files
+  input, 131 of those run to End (108 before names were given one
+  spelling, 113 before types were carried over). Whether the output
+  matches Flowgorithm's has not been checked. The files
   are not kept in the repository.
 - The function called Main becomes the chart. Every other function
   becomes a function on its own tab: its parameters are the function's givens and
