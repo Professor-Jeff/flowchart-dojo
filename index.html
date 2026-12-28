@@ -221,8 +221,8 @@
   #author { margin-bottom: 1rem; border-left: 5px solid #7c3aed; }
   #author > summary { cursor: pointer; font-weight: 600; }
   #author[open] > summary { margin-bottom: .6rem; }
-  .agrid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr); gap: 1rem; }
-  @media (max-width: 900px) { .agrid { grid-template-columns: minmax(0, 1fr); } }
+  .agrid { display: grid; grid-template-columns: minmax(0, 1fr); gap: .6rem; max-width: 64rem; }   /* tests sit under the prompt */
+  #author textarea { resize: vertical; max-width: 100%; }
   #author label { display: block; font-size: .9rem; font-weight: 600; margin-bottom: .5rem; }
   #author label.chk { font-weight: 400; display: flex; gap: .4rem; align-items: center; }
   #author input[type=text], #author textarea { display: block; width: 100%; font: inherit; font-size: .93rem; font-weight: 400; padding: .35rem .45rem; border: 1px solid #b6bec8; border-radius: 6px; margin-top: .15rem; }
