@@ -272,7 +272,7 @@ Parser.prototype.call = function (name) {
   name = own;
   var sig = this.boxes[name];
   if (sig.givens !== null && args.length !== sig.givens) fail(name + ' is given ' + values(sig.givens) + ', but this hands it ' + (args.length || 'none') + '.');
-  if (!sig.result && !top) fail(name + ' gives nothing back, so it can only be used as a line of its own in a Process box.');
+  if (!sig.result && !top) fail(name + ' returns nothing, so it can only be used as a line of its own in a Process box.');
   return { k: 'call', name: name, box: sig.index, args: args };
 };
 Parser.prototype.finish = function () {
@@ -508,7 +508,7 @@ function compileOne(chart, opts, ctx, problems, box) {
   edges.forEach(function (e) {
     var f = nodes[e.from], t = nodes[e.to];
     if (!f || !t) return prob(null, 'bad-edge', 'An arrow is not attached at both ends.');
-    if (e.port < 0 || e.port >= f.out.length) return prob(e.from, 'bad-edge', f.kind === 'end' ? 'End cannot have an arrow going out.' : 'This shape has too many arrows going out.');
+    if (e.port < 0 || e.port >= f.out.length) return prob(e.from, 'bad-edge', f.kind === 'end' ? (box === null ? 'End' : 'Return') + ' cannot have an arrow going out.' : 'This shape has too many arrows going out.');
     if (f.out[e.port] !== null) return prob(e.from, 'bad-edge', 'This shape has two arrows leaving the same place.');
     if (t.kind === 'start') return prob(e.to, 'bad-edge', 'Start cannot have an arrow coming in.');
     if (e.from === e.to) return prob(e.from, 'self-loop', 'This shape’s arrow points back at itself. Point it at the shape that comes next.');
@@ -518,10 +518,10 @@ function compileOne(chart, opts, ctx, problems, box) {
   nodes.forEach(function (nd, i) { if (nd.kind === 'start') starts.push(i); if (nd.kind === 'end') ends.push(i); });
   if (!starts.length) prob(null, 'no-start', 'The ' + what + ' needs a Start.');
   if (starts.length > 1) starts.forEach(function (i) { prob(i, 'many-starts', 'A ' + what + ' has only one Start.'); });
-  if (!ends.length) prob(null, 'no-end', 'The ' + what + ' needs an End.');
+  if (!ends.length) prob(null, 'no-end', box === null ? 'The chart needs an End.' : 'The function needs a Return.');
   /* a box gives back one result or none: if any End says a result, every End must */
   if (box !== null && ends.some(function (i) { return String(src[i].text || '').trim(); }))
-    ends.forEach(function (i) { if (!String(src[i].text || '').trim()) prob(i, 'no-result', 'This End gives nothing back, but another End of this function gives a result. Every End of a function must do the same.'); });
+    ends.forEach(function (i) { if (!String(src[i].text || '').trim()) prob(i, 'no-result', 'This Return hands nothing back, but another Return of this function returns a value. Every Return of a function must do the same.'); });
   nodes.forEach(function (nd, i) {
     if (nd.kind === 'decision') {
       var y = nd.out[0] === null, n = nd.out[1] === null;

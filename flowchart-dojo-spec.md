@@ -765,10 +765,23 @@ Naming
   and in the help. "Box" was the working name during design and is kept
   only where students never look: in the code and in the packed link
   (chart.boxes).
-- "Given" and "result" are kept for a function's inputs and its output,
-  and the help glosses them once as "parameters" and "return value".
-- A call to something that is not a function of the chart, such as
-  sqrt(x), now says "There is no function called sqrt in this chart."
+- "Given" is kept for a function's inputs, and the help glosses it once
+  as "parameters".
+- RETURN. On a function's tab the terminal shape is called Return, not
+  End, and reads "Return" with the value under it ("Return / total"),
+  or "Return / nothing" when it is empty. The palette button, the hint,
+  the menus, the status line and the checks all say Return and
+  "returns" there. The main chart keeps End, since the program ends
+  there. This is the word Python, C++ and Java use, and the label a
+  subroutine's terminal carries in classic flowcharts. Where this
+  document says a function's End or its "result", read Return and the
+  value it returns: it is the same shape (kind "end") in the chart and
+  in the link, with a different label, so nothing saved changed.
+- A function can have several Returns, one for each way out. All of them
+  return a value or none of them does.
+- A call to something that is neither a function of the chart nor a
+  built-in one says "There is no function called X in this chart, and
+  it is not one of the built-in ones."
 
 The page, as built
 - A row of tabs above the canvas: "Main chart", one tab for each function

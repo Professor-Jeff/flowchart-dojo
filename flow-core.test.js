@@ -468,7 +468,7 @@ test('boxes: a box that gives nothing back is a line of its own, and can write a
   assert.deepStrictEqual(FLOW.check(c), []);
   assert.deepStrictEqual(outOf(c), ['sum: 3', 'sum: 30']);
   var bad = withBoxes(chain([N('start'), N('process', 'x ← show2(1, 2)'), N('end')]), [show2]);
-  assert.ok(/gives nothing back/.test(FLOW.check(bad)[0].msg), FLOW.check(bad)[0].msg);
+  assert.ok(/returns nothing, so it can only be used as a line of its own/.test(FLOW.check(bad)[0].msg), FLOW.check(bad)[0].msg);
   // a box with a result may also be called on its own; the result is dropped
   assert.deepStrictEqual(outOf(withBoxes(chain([N('start'), N('process', 'square(3)'), N('output', '"ok"'), N('end')]), [SQUARE()])), ['ok']);
   // a box may ask the user itself
@@ -506,9 +506,9 @@ test('boxes: checks on names, givens, results and calls', function () {
   one(withBoxes(main('1'), [box('f', [N('start', 'a, a'), N('end', 'a')])]), /box0 parse: a is listed twice\./);
   one(withBoxes(main('1'), [box('f', [N('start', 'a + 1'), N('end', 'a')])]), /box0 parse: A function’s Start lists the names it is given/);
   one(withBoxes(main('1'), [box('f', [N('start', 'a'), N('decision', 'a > 0'), N('end', 'a'), N('end', '')],
-    [{ from: 0, port: 0, to: 1 }, { from: 1, port: 0, to: 2 }, { from: 1, port: 1, to: 3 }])]), /box0 no-result: This End gives nothing back/);
+    [{ from: 0, port: 0, to: 1 }, { from: 1, port: 0, to: 2 }, { from: 1, port: 1, to: 3 }])]), /box0 no-result: This Return hands nothing back, but another Return of this function returns a value/);
   one(withBoxes(main('1'), [box('f', [N('start', 'a'), N('process', ''), N('end', 'a')])]), /box0 empty/);
-  one(withBoxes(main('1'), [{ name: 'f', nodes: [N('start', 'a')], edges: [] }]), /box0 no-end: The function needs an End\./);
+  one(withBoxes(main('1'), [{ name: 'f', nodes: [N('start', 'a')], edges: [] }]), /box0 no-end: The function needs a Return\./);
   // a chart whose box has a problem will not run
   assert.strictEqual(FLOW.start(withBoxes(main('1'), [box('f', [N('start', 'a'), N('process', ''), N('end', 'a')])])).status, 'blocked');
   // a box that is never called is not a problem
