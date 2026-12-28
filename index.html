@@ -144,6 +144,10 @@
   /* prompt */
   #pickBar { margin: .1rem 0 .5rem; }
   #promptBox { background: var(--card); border: 1px solid var(--line); border-left: 5px solid var(--accent); border-radius: 8px; padding: .55rem .8rem; margin-bottom: .4rem; }
+  #cppBadge { margin: .45rem 0 0; padding: .3rem .5rem; font-size: .88rem; background: #fff7e6; border: 1px solid #f0c36d; border-radius: 6px; }
+  #cppBadge code, #runNotes code { font: 13px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
+  #runNotes { margin: .35rem 0 0; padding: 0; list-style: none; font-size: .85rem; }
+  #runNotes li { padding: .3rem .5rem; margin-bottom: .25rem; background: #fff7e6; border: 1px solid #f0c36d; border-radius: 6px; }
   #promptBox h2 { font-size: 1.05rem; margin: 0 0 .2rem; }
   .linkBad { color: var(--bad); font-weight: 600; }
   /* tests */
@@ -250,10 +254,13 @@
     <label for="promptSel">Practice prompt</label>
     <select id="promptSel"></select>
     <button id="newValsBtn" title="Keep this prompt and your chart, but draw new test values">New values</button>
+    <label for="arithSel" style="margin-left:.6rem">Arithmetic</label>
+    <select id="arithSel" title="Standard: 7 / 2 is 3.5, as in Python. C++: 7 / 2 is 3 and 7.0 / 2 is 3.5."><option value="">Standard (7 / 2 is 3.5)</option><option value="1">C++ (7 / 2 is 3)</option></select>
   </div>
   <div id="promptBox">
     <h2 id="pTitle"></h2>
     <div class="prompt" id="pText"></div>
+    <p id="cppBadge" hidden><b>C++ arithmetic</b> is on: a number written without a decimal point is a whole number, and <code>/</code> between two whole numbers drops the fraction. <code>7 / 2</code> is 3; <code>7.0 / 2</code> is 3.5.</p>
   </div>
   <p class="meta" id="howTo"><b>Drag</b> a shape onto the canvas (or click it), <b>double-click</b> a shape to type in it, and <b>drag from a dot</b> on a shape to another shape to draw an arrow. Then <b>Step</b> through it<span id="howTests">, and <b>Run tests</b></span>. New here? <a href="#demo=1&amp;b=evenodd" target="_blank" rel="noopener" id="demoLink">Watch a demo</a>.</p>
 </header>
@@ -267,6 +274,7 @@
         <label>Prompt <span class="meta" id="aCount" style="font-weight:400"></span><textarea id="aText" maxlength="800" rows="6"></textarea></label>
         <p class="meta" style="margin:.2rem 0 .5rem">Formatting: <code>**bold**</code>, <code>*italic*</code>, <code>`code`</code>, list lines starting <code>- </code> or <code>1. </code> (press <b>Tab</b> on one to indent it into a sublist, <b>Shift+Tab</b> to bring it back), and a line of <code>```</code> before and after output to show exactly. The preview below shows what students see.</p>
         <label class="chk"><input type="checkbox" id="aNd"> No decisions (hide the Decision shape from students)</label>
+        <label class="chk"><input type="checkbox" id="aCx"> C++ arithmetic (<code>7 / 2</code> is 3 and <code>7.0 / 2</code> is 3.5; <code>div</code> and <code>mod</code> round toward zero)</label>
       </div>
       <div>
         <label style="margin:0">Test cases <span class="meta" style="font-weight:400">Optional. One value per line. Students can see every test.</span></label>
@@ -371,6 +379,7 @@
           <tr><td><b>Capitals</b></td><td>Names you make up must be spelled the same way every time, capitals included: <code>total</code> and <code>Total</code> are two different variables, as they are in Python and C++. The same goes for the names of your functions. Words the notation gives you (<code>and</code>, <code>mod</code>, <code>Sqrt</code>) work in any capitals.</td></tr>
           <tr><td><b>Powers</b></td><td><code>^</code> (or <code>**</code>) raises to a power: <code>r ^ 2</code>. It is worked out before <code>*</code> and <code>/</code>. With a minus sign in front, or two powers in a row, use brackets: <code>(-2) ^ 2</code>.</td></tr>
           <tr><td><b>Built-in functions</b></td><td>Maths: <code>Sqrt(x)</code>, <code>Abs(x)</code>, <code>Int(x)</code> (drops the fraction), <code>Sgn(x)</code>, <code>Sin Cos Tan ArcSin ArcCos ArcTan</code> (in radians), <code>Ln Log Log10</code>, and <code>pi</code>. Text: <code>Len(s)</code>, <code>Char(s, i)</code> (places count from 0). Converting: <code>ToInteger(s)</code>, <code>ToReal(s)</code>, <code>ToString(x)</code>, <code>ToFixed(x, places)</code>, <code>ToChar(code)</code>, <code>ToCode(c)</code>. <code>Random(n)</code> picks a whole number from 0 to n - 1. Capitals do not matter. These are the same names Flowgorithm uses.</td></tr>
+          <tr><td><b>C++ arithmetic</b></td><td>Only when the page says it is on (an assignment can turn it on, and practice has an <b>Arithmetic</b> choice at the top). Then there are two kinds of number, told apart by how they are written: <code>7</code> is a whole number and <code>7.0</code> is a decimal number. <code>/</code> between two whole numbers drops the fraction, so <code>7 / 2</code> is 3, while <code>7.0 / 2</code> is 3.5. A variable holds whichever kind it was given, so <code>total / count</code> drops the fraction when both are whole; write <code>total * 1.0 / count</code> to keep it. <code>div</code> and <code>mod</code> round toward zero (-7 mod 3 is -1). <code>Int(x)</code> turns a decimal back into a whole number. The Variables panel shows a decimal with its point (<code>3.0</code>); Output writes it as C++ does (<code>3</code>).</td></tr>
           <tr><td><b>Lists</b></td><td>A list holds several values under one name. Write one out, <code>scores ← [90, 75, 60]</code>, or make an empty one of a given size, <code>scores ← List(3)</code>. Items are numbered from 0: <code>scores[0]</code> is the first. Set one with <code>scores[i] ← 100</code>, read into one with an Input of <code>scores[i]</code>, and ask how many with <code>Size(scores)</code>. A function handed a list works on that same list, and a function can give a list back as its result: <code>[low, high]</code>.</td></tr>
           <tr><td><b>Negatives</b></td><td><code>div</code> rounds down and <code>mod</code> takes the sign of the divisor: -7 div 3 is -3 and -7 mod 3 is 2 (as in Python; C++ gives -2 and -1).</td></tr>
           <tr><td><b>Keys</b></td><td>Delete removes the selection, Enter edits, arrow keys nudge a shape, ⌘Z / Ctrl+Z undoes.</td></tr>
@@ -404,6 +413,7 @@
       <div id="varsNone" class="none">None yet.</div>
       <h2>Output</h2>
       <pre id="out" class="mono"></pre>
+      <ul id="runNotes" aria-live="polite"></ul>
       </div>
       <div id="testsBox" hidden>
         <h2>Tests</h2>
@@ -419,7 +429,7 @@
 <footer>Your chart is saved in this browser only. Nothing is sent anywhere.<span id="clearWrap"> · <a href="#" id="clearLink">Clear my saved work</a></span> · <a href="#" id="keyLink">instructor</a> <span id="keyBox" hidden><input type="password" id="keyInput" placeholder="instructor key" aria-label="Instructor key"> <button id="keyGo">Unlock</button> <span id="keyMsg"></span></span></footer>
 
 <script src="dojo-core.js?v=1"></script>
-<script src="flow-core.js?v=11"></script>
+<script src="flow-core.js?v=12"></script>
 <script src="flow-pack.js?v=3"></script>
 <script src="flow-bank.js?v=2"></script>
 <script src="flow-demo.js?v=5"></script>
@@ -451,6 +461,8 @@ var authoring = false;                  // true while the instructor's assignmen
 var readOnly = false;                   // true when the link is a submitted chart, opened to look at
 var workKey = 'flow_work|draft';       // where this prompt's chart is kept in the browser
 var noDecision = Q.nd === '1';
+var cpp = Q.cx === '1';                 // C++ arithmetic: 7 / 2 is 3 and 7.0 / 2 is 3.5 (see flow-core.js)
+function runOpts(more) { var o = { noDecision: noDecision, cpp: cpp }; for (var k in more || {}) o[k] = more[k]; return o; }
 
 var svg = $('canvas'), scroller = $('scroller'), editor = $('editor');
 
@@ -721,7 +733,7 @@ function render() {
   if (run && logicSig() !== runSig) resetRun();     // the chart changed under a run: start again
   if (testRes && logicSig() !== testSig) testRes = null;
   if (linkSnap && docSig() !== linkSnap) { linkSnap = ''; $('linkArea').hidden = true; }   // the chart changed: that link is out of date
-  var comp = FLOW.compile(toChart(), { noDecision: noDecision });
+  var comp = FLOW.compile(toChart(), runOpts());
   problems = comp.problems; SIGS = comp.sigs;
   /* a run is shown on whichever tab it is in: the shape about to run, the arrow just taken, and (dashed) a shape waiting for a box it called */
   var ids = runIds[cur] || [], waitIds = {};
@@ -838,7 +850,7 @@ function followRun() {
 }
 function startRun(caseNo) {
   var given = caseNo === undefined ? [] : PROMPT.tests[caseNo].in;
-  var r = FLOW.start(toChart(), { interactive: true, inputs: given, noDecision: noDecision });
+  var r = FLOW.start(toChart(), runOpts({ interactive: true, inputs: given }));
   if (r.status === 'blocked') return false;
   run = r; runIds = allIds(); runSig = logicSig(); runCase = caseNo === undefined ? null : caseNo;
   return true;
@@ -926,6 +938,8 @@ function renderSide() {
     });
   });
   $('varsNone').hidden = shown > 0;
+  var notesEl = $('runNotes'); notesEl.textContent = '';
+  (run && run.notes ? run.notes : []).forEach(function (t) { var li = document.createElement('li'); li.textContent = t; notesEl.appendChild(li); });
   var out = $('out'), lines = run ? run.out : [];
   out.textContent = lines.join('\n'); out.classList.toggle('none', false);
   if (!lines.length) { out.textContent = run ? 'Nothing written yet.' : ''; out.classList.toggle('none', true); }
@@ -994,7 +1008,7 @@ $('testBtn').onclick = function () {
   closeEditor(true);
   if (!PROMPT || problems.length) return;
   var c = toChart();
-  testRes = PROMPT.tests.map(function (t) { return FLOW.runTest(c, t, { noDecision: noDecision }); });
+  testRes = PROMPT.tests.map(function (t) { return FLOW.runTest(c, t, runOpts()); });
   testSig = logicSig();
   render();
 };
@@ -1752,8 +1766,8 @@ window.addEventListener('resize', render);
 function writeHash() {
   if (readOnly || Q.p || authoring) return;
   var parts = ['v=1'];
-  ['b', 's', 'q', 'nd', 'lock'].forEach(function (k) { if (Q[k]) parts.push(k + '=' + encodeURIComponent(Q[k])); });
-  history.replaceState(null, '', Q.b || Q.q ? '#' + parts.join('&') : location.pathname + location.search);
+  ['b', 's', 'q', 'nd', 'cx', 'lock'].forEach(function (k) { if (Q[k]) parts.push(k + '=' + encodeURIComponent(Q[k])); });
+  history.replaceState(null, '', Q.b || Q.q || Q.cx ? '#' + parts.join('&') : location.pathname + location.search);
 }
 /* work out the prompt from the link, then open the chart saved for it */
 function keyFor(q) {
@@ -1789,6 +1803,7 @@ function showText(text) {
   });
 }
 function showPrompt() {
+  $('cppBadge').hidden = !cpp; $('arithSel').value = cpp ? '1' : '';
   $('howTests').hidden = !(PROMPT && PROMPT.tests.length);        // no tests, so nothing to run
   if (authoring) {
     $('pTitle').className = ''; $('pTitle').textContent = (PROMPT.title || '(no title yet)') + ' \u2014 preview';
@@ -1824,7 +1839,13 @@ function openWork() {
     closeEditor(true);
     Q = selEl.value ? { b: selEl.value, s: FLOWBANK.practiceSeed() } : {};
     if (noDecision) Q.nd = '1';
+    if (cpp) Q.cx = '1';
     setPrompt(); writeHash(); openWork();
+  };
+  $('arithSel').onchange = function () {              // practice only: an assignment's link fixes it
+    closeEditor(true);
+    cpp = $('arithSel').value === '1'; if (cpp) Q.cx = '1'; else delete Q.cx;
+    testRes = null; resetRun(); writeHash(); showPrompt(); render();
   };
   $('newValsBtn').onclick = function () {
     Q.s = FLOWBANK.practiceSeed(); PROMPT = FLOWBANK.get(Q.b, Q.s); writeHash();
@@ -1837,7 +1858,7 @@ function openWork() {
    Everything rides after the # (never sent to a server): the prompt, the
    chart, the name, two timestamps and a seal. Pass/fail is NOT in the link:
    whoever opens it runs the tests again.                                    */
-var FIELDS = ['v', 'b', 's', 'q', 'nd', 'lock', 't0', 'name', 'p', 'at', 'a'];   // order in the link; all of them are sealed
+var FIELDS = ['v', 'b', 's', 'q', 'nd', 'cx', 'lock', 't0', 'name', 'p', 'at', 'a'];   // order in the link; all of them are sealed
 var SEALER = DOJO.makeSealer([110, 106, 108, 108, 106, 127, 127, 127, 126, 103, 96, 97, 122, 126, 124, 106, 121, 125, 102, 111].map(function (c) { return String.fromCharCode(c ^ 0x2b); }).join(''), FIELDS);
 var t0 = '';
 
@@ -1845,7 +1866,7 @@ function submitNotes() {
   var notes = [];
   if (problems.length) notes.push('Your chart has ' + problems.length + (problems.length === 1 ? ' thing' : ' things') + ' listed under Checks, so it cannot run yet. You can still submit it.');
   else if (PROMPT && PROMPT.tests.length) {
-    var c = toChart(), n = PROMPT.tests.filter(function (t) { return FLOW.runTest(c, t, { noDecision: noDecision }).pass; }).length;
+    var c = toChart(), n = PROMPT.tests.filter(function (t) { return FLOW.runTest(c, t, runOpts()).pass; }).length;
     if (n < PROMPT.tests.length) notes.push('Your chart passes ' + n + ' of the ' + PROMPT.tests.length + ' tests. You can still submit it.');
   }
   $('submitWarn').textContent = notes.join('\n'); $('submitWarn').className = '';
@@ -1865,7 +1886,7 @@ $('makeLinkBtn').onclick = function () {
   try { localStorage.setItem('flow_name', name); } catch (e) {}
   var shot = docSig();
   FLOWPACK.packChart(toChart()).then(function (a) {
-    var q = { v: '1', b: Q.b, s: Q.s, q: Q.q, nd: Q.nd, lock: Q.lock, t0: t0, name: name, p: '1', at: Date.now().toString(36), a: a };
+    var q = { v: '1', b: Q.b, s: Q.s, q: Q.q, nd: Q.nd, cx: Q.cx, lock: Q.lock, t0: t0, name: name, p: '1', at: Date.now().toString(36), a: a };
     var link = location.origin + location.pathname + DOJO.buildHash(q, FIELDS, SEALER.seal);
     if (link.length > LIMITS.link) {
       $('linkArea').hidden = true; linkSnap = '';
@@ -1916,6 +1937,7 @@ function renderSummary() {
   row('Prompt', PROMPT ? PROMPT.title : linkBad ? 'could not be read' : 'Free drawing (no prompt)', linkBad ? 'warn' : '');
   row('Taken from', Q.q ? (Q.lock === '1' ? 'an assignment link' : 'an authored prompt link (not marked as an assignment)') : Q.b ? 'a built-in practice prompt (seed ' + (Q.s || '?') + ')' : 'the blank page');
   if (Q.nd === '1') row('Option', 'no Decision shapes');
+  row('Arithmetic', Q.cx === '1' ? 'C++ rules: 7 / 2 is 3, and 7.0 / 2 is 3.5' : 'standard: 7 / 2 is 3.5');
   row('Seal', sealBad ? 'does not match' : 'intact', sealBad ? 'warn' : 'good');
   var a = DOJO.toDate(Q.t0), b = DOJO.toDate(Q.at);
   row('First opened', a ? a.toLocaleString() : 'not recorded');
@@ -1935,7 +1957,7 @@ function renderSummary() {
   add(box, 'p', 'This is a read-only view. Step, Run and the tests work; the chart cannot be changed here.' + (instructor ? ' Instructor view.' : ''), 'meta');
 }
 function keepWorking() {
-  var base = {}; ['b', 's', 'q', 'nd', 'lock'].forEach(function (k) { if (Q[k]) base[k] = Q[k]; });
+  var base = {}; ['b', 's', 'q', 'nd', 'cx', 'lock'].forEach(function (k) { if (Q[k]) base[k] = Q[k]; });
   var key = keyFor(base), had = null;
   try { had = localStorage.getItem(key); } catch (e) {}
   if (had && had !== JSON.stringify(toChart()) && !confirm('This browser already has a saved chart for this prompt. Replace it with this one?')) return;
@@ -1949,7 +1971,7 @@ function openSubmission(chart) {
   fromChart(chart || { nodes: [], edges: [] });
   mark(); sel = null;
   showPrompt(); render(); homeView();
-  if (PROMPT && PROMPT.tests.length && !problems.length) { var c = toChart(); testRes = PROMPT.tests.map(function (t) { return FLOW.runTest(c, t, { noDecision: noDecision }); }); testSig = logicSig(); render(); }
+  if (PROMPT && PROMPT.tests.length && !problems.length) { var c = toChart(); testRes = PROMPT.tests.map(function (t) { return FLOW.runTest(c, t, runOpts()); }); testSig = logicSig(); render(); }
   renderSummary();
 }
 
@@ -2000,10 +2022,10 @@ function readForm() {
     var ta = li.querySelectorAll('textarea');
     return { in: linesOf(ta[0].value, true), out: linesOf(ta[1].value, false) };
   }).filter(function (t) { return t.in.length || t.out.length; });   // a row left wholly blank is not a test
-  return { title: $('aTitle').value.replace(/\s+/g, ' ').trim(), text: $('aText').value.trim(), tests: tests, nd: $('aNd').checked };
+  return { title: $('aTitle').value.replace(/\s+/g, ' ').trim(), text: $('aText').value.trim(), tests: tests, nd: $('aNd').checked, cx: $('aCx').checked };
 }
 function fillForm(f) {
-  $('aTitle').value = f.title || ''; $('aText').value = f.text || ''; $('aNd').checked = !!f.nd;
+  $('aTitle').value = f.title || ''; $('aText').value = f.text || ''; $('aNd').checked = !!f.nd; $('aCx').checked = !!f.cx;
   $('aTests').textContent = '';
   (f.tests || []).slice(0, LIMITS.tests).forEach(addTestRow);
 }
@@ -2013,7 +2035,7 @@ function applyForm() {
   try { localStorage.setItem(AUTHOR_KEY, JSON.stringify(f)); } catch (e) {}
   // a test with no expected output yet is left out of the live Tests panel
   PROMPT = { title: f.title, text: f.text, tests: f.tests.filter(function (t) { return t.out.length; }) };
-  noDecision = f.nd; testRes = null; resetRun();
+  noDecision = f.nd; cpp = !!f.cx; testRes = null; resetRun();
   $('aCount').textContent = '(' + $('aText').value.length + ' of ' + LIMITS.prompt + ')';
   $('aAdd').disabled = $('aTests').children.length >= LIMITS.tests;
   $('aNone').hidden = $('aTests').children.length > 0;
@@ -2038,7 +2060,7 @@ function exitAuthor() {
   if (!authoring) return;
   clearTimeout(aTimer); applyForm();          // keep the last keystrokes
   authoring = false; document.body.classList.remove('authoring');
-  noDecision = false; Q = {};
+  noDecision = false; cpp = false; Q = {};
   setPrompt(); openWork();
 }
 $('author').addEventListener('toggle', function () { if ($('author').open) enterAuthor(); else exitAuthor(); });
@@ -2083,7 +2105,7 @@ $('aFill').onclick = function () {
   var c = toChart(), filled = 0, stuck = 0;
   Array.prototype.forEach.call($('aTests').children, function (li, i) {
     var ta = li.querySelectorAll('textarea'), note = li.querySelector('.note'), inputs = linesOf(ta[0].value, true);
-    var r = FLOW.finish(FLOW.start(c, { inputs: inputs, noDecision: noDecision }));
+    var r = FLOW.finish(FLOW.start(c, runOpts({ inputs: inputs })));
     note.textContent = '';
     if (r.status === 'done') { ta[1].value = r.out.join('\n'); filled++; if (!r.out.length) note.textContent = 'The chart wrote nothing for these inputs.'; }
     else { stuck++; note.textContent = r.status === 'limit' ? 'The chart did not reach End with these inputs (it may loop forever).' : 'The chart stopped at ' + runLabel(r.error.box, r.error.node) + ': ' + r.error.msg; }
@@ -2102,13 +2124,13 @@ $('aMake').onclick = function () {
   f.tests.forEach(function (t) { if (!t.out.length) empty++; });
   if (empty) { aSay(empty + (empty === 1 ? ' test has' : ' tests have') + ' no expected output. Fill it in (or use the Fill button), or remove the test.', 'bad'); return; }
   FLOWPACK.packPrompt(f).then(function (q) {
-    var link = location.origin + location.pathname + '#v=1&q=' + q + (f.nd ? '&nd=1' : '') + '&lock=1';
+    var link = location.origin + location.pathname + '#v=1&q=' + q + (f.nd ? '&nd=1' : '') + (f.cx ? '&cx=1' : '') + '&lock=1';
     $('aLink').value = link; $('aLinkArea').hidden = false; $('aCopyMsg').textContent = '';
     var notes = [link.length.toLocaleString() + ' characters.'];
     if (!f.tests.length) notes.push('It has no tests: students build, run and submit, and you assess each chart yourself.');
     else if (problems.length) notes.push('Not checked: the chart on the canvas cannot run.');
     else {
-      var c = toChart(), n = f.tests.filter(function (t) { return FLOW.runTest(c, t, { noDecision: f.nd }).pass; }).length;
+      var c = toChart(), n = f.tests.filter(function (t) { return FLOW.runTest(c, t, { noDecision: f.nd, cpp: f.cx }).pass; }).length;
       notes.push(n === f.tests.length ? 'The chart on the canvas passes all ' + n + ' tests.' : 'Careful: the chart on the canvas passes only ' + n + ' of the ' + f.tests.length + ' tests.');
     }
     aSay('Assignment link made. ' + notes.join(' '), /Careful|Not checked/.test(notes.join(' ')) ? 'bad' : 'ok');
@@ -2130,7 +2152,7 @@ $('aLoadBtn').onclick = function () {
   var now = readForm();
   if ((now.title || now.text) && !confirm('Replace the title, prompt and tests in the form with the ones from this link?')) return;
   FLOWPACK.unpackPrompt(q.q).then(function (p) {
-    fillForm({ title: p.title, text: p.text, tests: p.tests, nd: q.nd === '1' });
+    fillForm({ title: p.title, text: p.text, tests: p.tests, nd: q.nd === '1', cx: q.cx === '1' });
     $('aLoad').value = ''; clearTimeout(aTimer); applyForm(); $('aLinkArea').hidden = true;
     aSay('Loaded “' + p.title + '” with ' + p.tests.length + (p.tests.length === 1 ? ' test.' : ' tests.') + ' Change what you like, then create a new link. Links already posted are not changed.', 'ok');
   }, function () { aSay('That link is damaged: its prompt could not be read.', 'bad'); });

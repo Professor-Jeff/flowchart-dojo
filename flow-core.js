@@ -39,7 +39,7 @@ function tokenize(src) {
     if (/\s/.test(c)) { i++; continue; }
     if ((m = /^(\d+\.?\d*|\.\d+)/.exec(rest))) {
       if (NAME_RE.test(src.slice(i + m[0].length))) fail('A name cannot start with a digit.');
-      push('num', Number(m[0]), m[0].length); continue;
+      push('num', Number(m[0]), m[0].length); if (m[0].indexOf('.') >= 0) toks[toks.length - 1].d = true; continue;      // d: written with a decimal point
     }
     if (c === '"' || c === "'") {
       var j = src.indexOf(c, i + 1);
@@ -156,6 +156,7 @@ Parser.prototype.primary = function () {
 };
 Parser.prototype.atom = function () {
   var t = this.peek();
+  if (t.t === 'num' && t.d) { this.i++; return { k: 'val', v: t.v, d: true }; }
   if (t.t === 'num' || t.t === 'str' || t.t === 'bool') { this.i++; return { k: 'val', v: t.v }; }
   if (t.t === 'id') {
     this.i++;
@@ -202,22 +203,43 @@ function noBox(boxes, name) {
    it runs. Names are read in any mix of capitals. A function of the chart's
    own with the same name is used instead. n: how many values each takes.    */
 var rand = Math.random, LIST_MAX = 1000;      // LIST_MAX: the most items a list can hold
+
+/* ================= C++ arithmetic (an option of the run: opts.cpp) =================
+   Without it there is one kind of number and / is exact, as in Python 3. With it there are two kinds, told apart by how
+   a number is written: 7 is a whole number and 7.0 is a decimal one. Then, as in C++:
+     /  between two whole numbers drops the fraction (7 / 2 is 3); with a decimal on either side it is exact
+     div and mod round toward zero, so -7 div 3 is -2 and -7 mod 3 is -1
+     + - * give a decimal if either side is one; ^ and the maths functions (Sqrt, Sin, Ln) always give a decimal
+   A decimal number is a Dec; a whole number stays a plain JavaScript number, so nothing changes when the option is off
+   (CPP is false and no Dec is ever made). CPP and NOTES are set for the length of one step of a run, never longer. */
+var CPP = false, NOTES = null;
+function Dec(v) { this.v = v; }
+function isNum(v) { return typeof v === 'number' || v instanceof Dec; }
+function nv(v) { return v instanceof Dec ? v.v : v; }
+function isDec(v) { return v instanceof Dec; }
+function R(x, dec) { return CPP && dec ? new Dec(x) : x; }
+function noteOnce(text) { if (NOTES && NOTES.length < 6 && NOTES.indexOf(text) < 0) NOTES.push(text); }
 function isList(v) { return Array.isArray(v); }
-function needNum(v, f) { if (typeof v !== 'number') fail(f + ' needs a number, but got ' + kindOf(v) + ' (' + show(v) + ').'); return v; }
+function needNum(v, f) { if (!isNum(v)) fail(f + ' needs a number, but got ' + kindOf(v) + ' (' + show(v) + ').'); return nv(v); }
 function needText(v, f) { if (typeof v !== 'string') fail(f + ' needs text, but got ' + kindOf(v) + ' (' + show(v) + ').'); return v; }
-function needWhole(v, f, what) { needNum(v, f); if (!Number.isInteger(v)) fail(f + ' needs a whole number for ' + what + ', but got ' + show(v) + '.'); return v; }
+function needWhole(v, f, what) { var x = needNum(v, f); if (isDec(v) || !Number.isInteger(x)) fail(f + ' needs a whole number for ' + what + ', but got ' + show(v) + '.'); return x; }
 function toNumber(v, f) {
-  if (typeof v === 'number') return v;
+  if (isNum(v)) return nv(v);
   var t = needText(v, f).trim().replace(',', '.');
   if (!/^[+-]?(\d+\.?\d*|\.\d+)$/.test(t)) fail(f + ' cannot read "' + v + '" as a number.');
   return Number(t);
 }
-function maths(f, fn, ok, why) {
-  return { n: 1, fn: function (a) { needNum(a[0], f); if (ok && !ok(a[0])) fail(f + ' ' + why + ', but got ' + show(a[0]) + '.'); return finite(fn(a[0])); } };
+/* kind: what the answer is under C++ arithmetic: 'dec' always a decimal (the default), 'same' as what it was given, 'whole' */
+function maths(f, fn, ok, why, kind) {
+  return { n: 1, fn: function (a) {
+    var x = needNum(a[0], f);
+    if (ok && !ok(x)) fail(f + ' ' + why + ', but got ' + show(a[0]) + '.');
+    return R(finite(fn(x)), kind === 'whole' ? false : kind === 'same' ? isDec(a[0]) : true);
+  } };
 }
 var BUILTIN = {
-  abs: maths('Abs', Math.abs), sgn: maths('Sgn', function (x) { return x > 0 ? 1 : x < 0 ? -1 : 0; }),
-  int: maths('Int', function (x) { return Math.trunc(x) + 0; }),
+  abs: maths('Abs', Math.abs, null, '', 'same'), sgn: maths('Sgn', function (x) { return x > 0 ? 1 : x < 0 ? -1 : 0; }, null, '', 'whole'),
+  int: maths('Int', function (x) { return Math.trunc(x) + 0; }, null, '', 'whole'),
   sqrt: maths('Sqrt', Math.sqrt, function (x) { return x >= 0; }, 'needs a number that is not negative'),
   sin: maths('Sin', Math.sin), cos: maths('Cos', Math.cos), tan: maths('Tan', Math.tan),
   arcsin: maths('ArcSin', Math.asin, function (x) { return x >= -1 && x <= 1; }, 'needs a number from -1 to 1'),
@@ -242,7 +264,7 @@ var BUILTIN = {
   tocode: { n: 1, fn: function (a) { var t = needText(a[0], 'ToCode'); if (!t.length) fail('ToCode needs a character, but the text is empty.'); return t.charCodeAt(0); } },
   tostring: { n: 1, fn: function (a) { return fmt(a[0]); } },
   tointeger: { n: 1, fn: function (a) { return Math.trunc(toNumber(a[0], 'ToInteger')) + 0; } },
-  toreal: { n: 1, fn: function (a) { return toNumber(a[0], 'ToReal'); } },
+  toreal: { n: 1, fn: function (a) { return R(toNumber(a[0], 'ToReal'), true); } },
   tofixed: { n: 2, fn: function (a) {
     var d = needWhole(a[1], 'ToFixed', 'the number of decimal places');
     if (d < 0 || d > 20) fail('ToFixed gives 0 to 20 decimal places, but was asked for ' + d + '.');
@@ -401,16 +423,17 @@ function parseNode(kind, text, ctx) {
 }
 
 /* ================= working out values ================= */
-function kindOf(v) { return isList(v) ? 'a list' : v === undefined ? 'nothing' : typeof v === 'number' ? 'a number' : typeof v === 'string' ? 'text' : 'true/false'; }
+function kindOf(v) { return isList(v) ? 'a list' : v === undefined ? 'nothing' : isNum(v) ? 'a number' : typeof v === 'string' ? 'text' : 'true/false'; }
 function fmtNum(n) { return Number.isInteger(n) ? String(n) : String(parseFloat(n.toPrecision(12))); }
 function fmt(v) {                                  // a list is shown as [3, "a", _] where _ is an item with no value yet
   if (isList(v)) return '[' + v.map(function (x) { return x === undefined ? '_' : show(x); }).join(', ') + ']';
-  return typeof v === 'number' ? fmtNum(v) : String(v);
+  return isNum(v) ? fmtNum(nv(v)) : String(v);         // what Output writes: a decimal 7.0 is written 7, as C++ writes it
 }
-function show(v) { return typeof v === 'string' ? '"' + v + '"' : fmt(v); }
+/* how a value is shown in the Variables panel and in messages: text in quotes, and a decimal number always with its point (7.0) */
+function show(v) { return typeof v === 'string' ? '"' + v + '"' : isDec(v) && Number.isInteger(v.v) && Math.abs(v.v) < 1e15 ? fmtNum(v.v) + '.0' : fmt(v); }
 var OP_NAME = { '+': '+', '-': '-', '*': '*', '/': '/', div: 'div', mod: 'mod', neg: '-', '^': '^' };
 
-function num(v, op) { if (typeof v !== 'number') fail(OP_NAME[op] + ' needs numbers, but got ' + kindOf(v) + ' (' + show(v) + ').'); return v; }
+function num(v, op) { if (!isNum(v)) fail(OP_NAME[op] + ' needs numbers, but got ' + kindOf(v) + ' (' + show(v) + ').'); return nv(v); }
 function bool(v, op) { if (typeof v !== 'boolean') fail('"' + op + '" needs true/false values, but got ' + kindOf(v) + ' (' + show(v) + ').'); return v; }
 function finite(n) { if (!isFinite(n)) fail('That number is too large.'); return n; }
 
@@ -427,12 +450,12 @@ function place(e, vars, call) {
 function evalExpr(e, vars, call) {
   var a, b;
   switch (e.k) {
-    case 'val': return e.v;
+    case 'val': return e.d ? R(e.v, true) : e.v;
     case 'var':
       if (!(e.n in vars)) {
         var like = nearName(Object.keys(vars), e.n);
         if (like) fail(e.n + ' has no value yet. Did you mean ' + like + '?' + CAPITALS);
-        if (e.n.toLowerCase() === 'pi' || e.n === 'π') return Math.PI;      // pi is there to use, unless the chart sets a pi of its own
+        if (e.n.toLowerCase() === 'pi' || e.n === 'π') return R(Math.PI, true);      // pi is there to use, unless the chart sets a pi of its own
         fail(e.n + ' has no value yet.');
       }
       return vars[e.n];
@@ -450,7 +473,7 @@ function evalExpr(e, vars, call) {
       return call(e, given);
     case 'un':
       a = evalExpr(e.a, vars, call);
-      return e.op === 'neg' ? -num(a, 'neg') : !bool(a, 'not');
+      return e.op === 'neg' ? R(-num(a, 'neg'), isDec(a)) : !bool(a, 'not');
     case 'bin':
       if (e.op === 'and') return bool(evalExpr(e.a, vars, call), 'and') && bool(evalExpr(e.b, vars, call), 'and');
       if (e.op === 'or') return bool(evalExpr(e.a, vars, call), 'or') || bool(evalExpr(e.b, vars, call), 'or');
@@ -458,30 +481,40 @@ function evalExpr(e, vars, call) {
       switch (e.op) {
         case '+':
           if (typeof a === 'string' && typeof b === 'string') return a + b;
-          if (typeof a === 'number' && typeof b === 'number') return finite(a + b);
+          if (isNum(a) && isNum(b)) return R(finite(nv(a) + nv(b)), isDec(a) || isDec(b));
           fail('+ needs two numbers or two pieces of text, but got ' + kindOf(a) + ' and ' + kindOf(b) + '.');
           break;
         case '&': return fmt(a) + fmt(b);      // "Total: " & 5 is the text Total: 5
-        case '-': return finite(num(a, '-') - num(b, '-'));
-        case '*': return finite(num(a, '*') * num(b, '*'));
+        case '-': return R(finite(num(a, '-') - num(b, '-')), isDec(a) || isDec(b));
+        case '*': return R(finite(num(a, '*') * num(b, '*')), isDec(a) || isDec(b));
         case '^':
-          num(a, '^'); num(b, '^');
-          if (a === 0 && b < 0) fail('Cannot divide by zero.');
-          var pw = Math.pow(a, b);
+          var pa = num(a, '^'), pb = num(b, '^');
+          if (pa === 0 && pb < 0) fail('Cannot divide by zero.');
+          var pw = Math.pow(pa, pb);
           if (isNaN(pw)) fail('A negative number cannot be raised to a power that is not whole (' + show(a) + ' ^ ' + show(b) + ').');
-          return finite(pw);
+          return R(finite(pw), true);
         case '/': case 'div': case 'mod':
-          num(a, e.op); num(b, e.op);
-          if (b === 0) fail('Cannot divide by zero.');
-          if (e.op === '/') return finite(a / b);
+          var da = num(a, e.op), db = num(b, e.op), dec = isDec(a) || isDec(b);
+          if (db === 0) fail('Cannot divide by zero.');
+          if (CPP) {                              // the C++ rule: whole / whole drops the fraction; div and mod round toward zero
+            if (e.op === 'mod') return R(da % db + 0, dec);
+            if (e.op === 'div' || !dec) {
+              var whole = Math.trunc(da / db) + 0;
+              if (e.op === '/' && whole !== da / db) noteOnce(show(a) + ' / ' + show(b) + ' gave ' + whole + ', not ' + fmtNum(da / db) + ': both are whole numbers, so the fraction is dropped. To keep it, make one a decimal: ' + show(a) + '.0 / ' + show(b) + ', or multiply by 1.0 first.');
+              return finite(whole);
+            }
+            return R(finite(da / db), true);
+          }
+          if (e.op === '/') return finite(da / db);
           // the Python rule: div rounds down, mod takes the sign of the divisor
-          var q = Math.floor(a / b);
+          var q = Math.floor(da / db);
           if (e.op === 'div') return finite(q);
-          var r = a % b;
-          return (r !== 0 && (r < 0) !== (b < 0)) ? r + b : r + 0;   // + 0 turns -0 into 0
+          var r = da % db;
+          return (r !== 0 && (r < 0) !== (db < 0)) ? r + db : r + 0;   // + 0 turns -0 into 0
         default:
           if (isList(a) || isList(b)) fail('Lists cannot be compared whole. Compare their items one at a time.');
-          if (typeof a !== typeof b) fail('Cannot compare ' + kindOf(a) + ' (' + show(a) + ') with ' + kindOf(b) + ' (' + show(b) + ').');
+          if (isNum(a) && isNum(b)) { a = nv(a); b = nv(b); }      // 7 and 7.0 are equal
+          if (typeof a !== typeof b || isNum(a) !== isNum(b)) fail('Cannot compare ' + kindOf(a) + ' (' + show(a) + ') with ' + kindOf(b) + ' (' + show(b) + ').');
           if (e.op === '==') return a === b;
           if (e.op === '!=') return a !== b;
           if (typeof a === 'boolean') fail('true/false values can only be compared with = or !=.');
@@ -492,10 +525,10 @@ function evalExpr(e, vars, call) {
 
 /* An input value is read the way the same characters would be read in a shape: 5 is a number, true and false are
    true/false values, and "5" in quotes is the text 5. Anything else is text as typed, so a name needs no quotes. */
-function coerceInput(v) {
+function coerceInput(v, cpp) {
   if (typeof v !== 'string') return v;
   var s = v.trim().replace(/[\u201c\u201d]/g, '"').replace(/[\u2018\u2019]/g, "'");
-  if (/^[+-]?(\d+\.?\d*|\.\d+)$/.test(s)) return Number(s);
+  if (/^[+-]?(\d+\.?\d*|\.\d+)$/.test(s)) return cpp && s.indexOf('.') >= 0 ? new Dec(Number(s)) : Number(s);      // under C++ arithmetic 7.0 typed is a decimal
   if (/^true$/i.test(s)) return true;
   if (/^false$/i.test(s)) return false;
   if (s.length >= 2 && (s[0] === '"' || s[0] === "'") && s[s.length - 1] === s[0] && s.indexOf(s[0], 1) === s.length - 1) return s.slice(1, -1);
@@ -630,7 +663,8 @@ function start(chart, opts) { return launch(chart, opts || {}, null, []); }
 function launch(chart, opts, entry, given) {
   var c = compile(chart, opts);
   var run = { status: 'running', problems: c.problems, at: null, box: null, vars: Object.create(null), names: [], out: [],
-    steps: 0, changed: [], lastEdge: null, error: null, want: null, depth: 0, result: undefined };
+    steps: 0, changed: [], lastEdge: null, error: null, want: null, depth: 0, result: undefined, cpp: !!opts.cpp, notes: [] };
+  var cpp = !!opts.cpp;
   function dead() { run.status = 'blocked'; run.step = run.provide = function () { return run; }; run.frames = function () { return []; }; run.inputsUsed = function () { return 0; }; return run; }
   if (c.problems.length) return dead();
   var inputs = (opts.inputs || []).slice(), used = 0, limit = opts.limit || STEP_LIMIT, stack = [], F = null;
@@ -663,7 +697,8 @@ function launch(chart, opts, entry, given) {
     if (root.k === 'var') run.changed.push(root.n);
   }
 
-  run.step = function () {
+  run.step = function () { CPP = cpp; NOTES = run.notes; try { return step1(); } finally { CPP = false; NOTES = null; } };
+  function step1() {
     if (run.status !== 'running') return run;
     var nd = chartOf(F.box).nodes[F.at];
     if (!F.mid) {
@@ -703,8 +738,8 @@ function launch(chart, opts, entry, given) {
               if (opts.interactive) { run.status = 'waiting'; run.want = typeof nd.ast[F.sub] === 'string' ? nd.ast[F.sub] : nd.ast[F.sub].text; F.mid = true; return run; }
               fail('The chart asked for more input than was given.');
             }
-            if (typeof nd.ast[F.sub] === 'string') set(nd.ast[F.sub], coerceInput(inputs[used++]));
-            else { put(nd.ast[F.sub].target, null, function () { return coerceInput(inputs[used++]); }); F.calls = []; }
+            if (typeof nd.ast[F.sub] === 'string') set(nd.ast[F.sub], coerceInput(inputs[used++], cpp));
+            else { put(nd.ast[F.sub].target, null, function () { return coerceInput(inputs[used++], cpp); }); F.calls = []; }
           }
           go(0); break;
       }
@@ -732,7 +767,7 @@ function launch(chart, opts, entry, given) {
   else {
     var ch = c.boxes[entry], want = ch.nodes[ch.start].ast.length;
     if (given.length !== want) { run.problems = [{ node: null, code: 'givens', msg: ch.name + ' is given ' + values(want) + ', but the test hands it ' + (given.length || 'none') + '.', box: entry }]; return dead(); }
-    enter(entry, given.map(coerceInput));
+    enter(entry, given.map(function (g) { return coerceInput(g, cpp); }));
   }
   return run;
 }
@@ -762,7 +797,7 @@ function compareOutput(got, want) {
 /* test: { in: [values], out: [expected lines] }
    -> { pass, why: 'ok' | 'mismatch' | 'error' | 'limit' | 'blocked', got, line, error, steps } */
 function runTest(chart, test, opts) {
-  var o = { inputs: test.in || [], interactive: false, limit: opts && opts.limit, noDecision: opts && opts.noDecision };
+  var o = { inputs: test.in || [], interactive: false, limit: opts && opts.limit, noDecision: opts && opts.noDecision, cpp: opts && opts.cpp };
   var run = finish(start(chart, o)), res = { pass: false, why: 'ok', got: run.out, line: -1, error: run.error, steps: run.steps };
   if (run.status === 'blocked') res.why = 'blocked';
   else if (run.status === 'error') res.why = 'error';
@@ -775,14 +810,14 @@ function runTest(chart, test, opts) {
    -> { pass, why: 'ok' | 'mismatch' | 'no-result' | 'error' | 'limit' | 'blocked', got, out, error, problems, steps }
    got is what the box gave back (undefined if nothing). Nothing is typed and what the box writes is not compared. */
 function runBoxTest(chart, test, opts) {
-  var o = { inputs: [], interactive: false, limit: opts && opts.limit, noDecision: opts && opts.noDecision };
+  var o = { inputs: [], interactive: false, limit: opts && opts.limit, noDecision: opts && opts.noDecision, cpp: opts && opts.cpp };
   var run = finish(startBox(chart, test.box, test.given || [], o));
   var res = { pass: false, why: 'ok', got: run.result, out: run.out, error: run.error, problems: run.problems, steps: run.steps };
   if (run.status === 'blocked') res.why = 'blocked';
   else if (run.status === 'error') res.why = 'error';
   else if (run.status === 'limit') res.why = 'limit';
   else if (run.result === undefined) res.why = 'no-result';
-  else if (typeof run.result !== typeof coerceInput(test.result) || !sameLine(fmt(run.result), fmt(coerceInput(test.result)))) res.why = 'mismatch';
+  else if (kindOf(run.result) !== kindOf(coerceInput(test.result)) || !sameLine(fmt(run.result), fmt(coerceInput(test.result)))) res.why = 'mismatch';
   else res.pass = true;
   return res;
 }

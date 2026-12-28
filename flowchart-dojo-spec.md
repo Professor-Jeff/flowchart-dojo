@@ -158,6 +158,52 @@ Built-in functions
   names the function (Sqrt of a negative, Char past the end of the text).
 - Not built from Flowgorithm's list: EOF, which belongs to files.
 
+C++ arithmetic (an option, decided and built December 2026)
+- By default the notation's arithmetic is Python 3's: one kind of
+  number, / exact, div rounding down, mod taking the divisor's sign.
+  That serves the Python course as it is.
+- "C++ arithmetic" is an option for the C++ course, to teach the
+  whole-number division hurdle. It is set by the instructor on an
+  assignment (a tick box, carried in the sealed link as cx=1), and can
+  be chosen for practice and free drawing with the Arithmetic choice at
+  the top of the page. A student cannot change it on an assignment.
+- With it on:
+  - There are two kinds of number, told apart by how they are written:
+    7 is a whole number; 7.0, 7. and .5 are decimal numbers. What is
+    typed at an Input follows the same rule.
+  - / between two whole numbers drops the fraction (7 / 2 is 3, -7 / 2
+    is -3). With a decimal on either side it is exact (7.0 / 2 is 3.5).
+  - The kind travels with the value. avg ← total / count with two whole
+    values is whole; total * 1.0 / count keeps the fraction. No types
+    are declared.
+  - + - * give a decimal if either side is one. ^, Sqrt, the trig
+    functions, the logs, ToReal and pi always give a decimal. Abs keeps
+    the kind it was given. Int, Sgn, ToInteger, Len, Size, ToCode and
+    Random give whole numbers. Int( ) is the way back from a decimal.
+  - div and mod round toward zero: -7 div 3 is -2, -7 mod 3 is -1.
+  - 7 and 7.0 are equal when compared.
+  - A place in a list, a size for List( ) and a place for Char( ) must
+    be a whole number; 1.0 is refused.
+  - Output writes a decimal 3.0 as 3, as C++ does. The Variables panel
+    and a list show the point (3.0), so the kind is visible while
+    stepping.
+- A NOTE appears under Output the first time a / between two whole
+  numbers drops a fraction: "7 / 2 gave 3, not 3.5: both are whole
+  numbers, so the fraction is dropped. To keep it, make one a decimal".
+  Each different division is noted once, up to six notes.
+- Shown wherever it applies: a badge under the prompt, a row in the
+  submission summary ("Arithmetic: C++ rules" or "standard"), and the
+  tick box when an assignment link is loaded back into the form.
+- Tests run under the assignment's arithmetic. The practice prompts'
+  expected answers are the true ones, so under C++ arithmetic a chart
+  that averages with whole-number division fails its test, which is the
+  lesson.
+- Not modelled: overflow of whole numbers, declared types, and C++'s
+  refusal of mod on decimals (7.5 mod 2 gives 1.5 here).
+- In the code: a decimal is a Dec object and a whole number a plain
+  number; with the option off no Dec is ever made, so nothing about the
+  default changes.
+
 Capitals (decided December 2026)
 - Names a chart makes up, its variables and its functions, must be
   spelled the same way every time, capitals included: total and Total

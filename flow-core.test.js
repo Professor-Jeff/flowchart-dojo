@@ -718,5 +718,68 @@ test('lists: a function is handed the list itself and can give one back', functi
   assert.deepStrictEqual(FLOW.finish(FLOW.start(sq)).out, ['[_, 9]']);
 });
 
+/* ---- C++ arithmetic (opts.cpp) ---- */
+function cppRun(nodes, inputs, off) {
+  var r = FLOW.finish(FLOW.start(chain([N('start')].concat(nodes.map(function (x) { return typeof x === 'string' ? N('output', x) : x; })).concat([N('end')])), { inputs: inputs || [], cpp: !off }));
+  return { out: r.status === 'done' ? r.out : 'ERROR: ' + (r.error ? r.error.msg : r.status), notes: r.notes, run: r };
+}
+test('C++ arithmetic: / between two whole numbers drops the fraction; a decimal on either side keeps it', function () {
+  assert.deepStrictEqual(cppRun(['7 / 2', '7.0 / 2', '7 / 2.0', '7. / 2', '6 / 3', '-7 / 2', '1 / 2', '.5 * 4']).out, ['3', '3.5', '3.5', '3.5', '2', '-3', '0', '2']);
+  // the same chart with the option off: one kind of number, exact division
+  assert.deepStrictEqual(cppRun(['7 / 2', '7.0 / 2', '-7 / 2', '1 / 2'], [], true).out, ['3.5', '3.5', '-3.5', '0.5']);
+  assert.deepStrictEqual(cppRun(['7 / 2'], [], true).notes, []);
+});
+test('C++ arithmetic: the kind travels with the value, which is the average bug and its fix', function () {
+  var r = cppRun([N('input', 'sum, count'), N('process', 'avg \u2190 sum / count\ngood \u2190 sum * 1.0 / count\nalso \u2190 (sum + 0.0) / count'), 'avg, good, also'], ['7', '2']);
+  assert.deepStrictEqual(r.out, ['3 3.5 3.5']);
+  assert.strictEqual(r.notes.length, 1);
+  assert.ok(/^7 \/ 2 gave 3, not 3\.5: both are whole numbers, so the fraction is dropped\./.test(r.notes[0]), r.notes[0]);
+  // what is typed decides the kind too: 7.0 typed is a decimal
+  assert.deepStrictEqual(cppRun([N('input', 'a, b'), 'a / 2, b / 2'], ['7.0', '7']).out, ['3.5 3']);
+  // a note is given once, however often the same division happens, and never for an exact one
+  var loop = { nodes: [N('start'), N('process', 'i \u2190 0'), N('decision', 'i < 3'), N('process', 'x \u2190 5 / 2\ny \u2190 4 / 2\ni \u2190 i + 1'), N('end')],
+    edges: [{ from: 0, port: 0, to: 1 }, { from: 1, port: 0, to: 2 }, { from: 2, port: 0, to: 3 }, { from: 3, port: 0, to: 2 }, { from: 2, port: 1, to: 4 }] };
+  assert.strictEqual(FLOW.finish(FLOW.start(loop, { cpp: true })).notes.length, 1);
+});
+test('C++ arithmetic: div and mod round toward zero', function () {
+  assert.deepStrictEqual(cppRun(['-7 div 3', '-7 mod 3', '7 mod -3', '7 div 2', '7 mod 2', '7.5 mod 2', '-7 % 3', '7 // 2']).out, ['-2', '-1', '1', '3', '1', '1.5', '-1', '3']);
+  assert.deepStrictEqual(cppRun(['-7 div 3', '-7 mod 3', '7 mod -3'], [], true).out, ['-3', '2', '-2']);
+  assert.ok(/divide by zero/.test(cppRun(['1 / 0']).out)); assert.ok(/divide by zero/.test(cppRun(['1.0 / 0']).out)); assert.ok(/divide by zero/.test(cppRun(['5 mod 0']).out));
+});
+test('C++ arithmetic: which answers are decimals, and how they are shown', function () {
+  // Output writes a decimal 7.0 as 7 (as C++ does); a list and the Variables panel show the point
+  var r = cppRun([N('process', 'a \u2190 1 + 2.0\nb \u2190 3 * 2\nc \u2190 2 ^ 3\nd \u2190 Sqrt(16)\ne \u2190 Int(7.9)\nf \u2190 Abs(-2.0)\ng \u2190 Abs(-2)\nh \u2190 -4.0\nk \u2190 ToReal("3")\nm \u2190 ToInteger("3.9")\nn \u2190 Sgn(-2.5)'), 'a, b, c, d, e, f, g, h, k, m, n', '[a, b, c, d, e, f, g, h, k, m, n]']);
+  assert.deepStrictEqual(r.out, ['3 6 8 4 7 2 2 -4 3 3 -1', '[3.0, 6, 8.0, 4.0, 7, 2.0, 2, -4.0, 3.0, 3, -1]']);
+  assert.strictEqual(FLOW.show(r.run.vars.a), '3.0'); assert.strictEqual(FLOW.show(r.run.vars.b), '6'); assert.strictEqual(FLOW.fmt(r.run.vars.a), '3');
+  assert.deepStrictEqual(cppRun(['2.5 + 1', '"x" & 2.0', 'ToString(2.0) & "!"', 'ToFixed(7 / 2, 2)', 'ToFixed(7.0 / 2, 2)', 'pi > 3 and pi < 4']).out, ['3.5', 'x2', '2!', '3.00', '3.50', 'true']);
+  // so the way back to a whole number is Int( )
+  assert.deepStrictEqual(cppRun(['Int(7.0 / 2) / 2', 'Int(9.99)']).out, ['1', '9']);
+});
+test('C++ arithmetic: comparing, and where only a whole number will do', function () {
+  assert.deepStrictEqual(cppRun(['7 = 7.0', '7.0 != 7', '2.5 > 2', '3 <= 3.0']).out, ['true', 'false', 'true', 'true']);
+  assert.ok(/Cannot compare a number \(2\.0\) with text/.test(cppRun(['2.0 = "2"']).out));
+  assert.ok(/The place in a\[ \] must be a whole number, but got 1\.0\./.test(cppRun([N('process', 'a \u2190 [1, 2]'), 'a[1.0]']).out));
+  assert.deepStrictEqual(cppRun([N('process', 'a \u2190 [1, 2]'), 'a[Int(1.0)]', 'a[3 / 2]']).out, ['2', '2']);
+  assert.ok(/List needs a whole number for how many items, but got 3\.0\./.test(cppRun([N('process', 'a \u2190 List(3.0)'), '1']).out));
+  assert.ok(/Char needs a whole number for the place, but got 0\.0\./.test(cppRun(['Char("hi", 0.0)']).out));
+  assert.ok(/\+ needs two numbers or two pieces of text, but got a number and text/.test(cppRun(['2.0 + "a"']).out));
+});
+test('C++ arithmetic: functions, tests and the option not leaking', function () {
+  var half = box('half', [N('start', 'n'), N('end', 'n / 2')]);
+  var c = withBoxes(chain([N('start'), N('input', 'x'), N('output', 'half(x), half(x * 1.0), half(7)'), N('end')]), [half]);
+  assert.deepStrictEqual(FLOW.finish(FLOW.start(c, { inputs: ['5'], cpp: true })).out, ['2 2.5 3']);
+  assert.deepStrictEqual(FLOW.finish(FLOW.start(c, { inputs: ['5'] })).out, ['2.5 2.5 3.5']);
+  assert.strictEqual(FLOW.runTest(c, { in: ['5'], out: ['2 2.5 3'] }, { cpp: true }).pass, true);
+  assert.strictEqual(FLOW.runTest(c, { in: ['5'], out: ['2 2.5 3'] }).pass, false);
+  assert.strictEqual(FLOW.runBoxTest(c, { box: 'half', given: ['7'], result: '3' }, { cpp: true }).pass, true);
+  assert.strictEqual(FLOW.runBoxTest(c, { box: 'half', given: ['7.0'], result: '3.5' }, { cpp: true }).pass, true);
+  // a run with the option on, stepped part way, does not change one with it off
+  var on = FLOW.start(c, { inputs: ['5'], cpp: true }); on.step(); on.step();
+  assert.deepStrictEqual(FLOW.finish(FLOW.start(c, { inputs: ['5'] })).out, ['2.5 2.5 3.5']);
+  assert.strictEqual(FLOW.evalExpr({ k: 'bin', op: '/', a: { k: 'val', v: 7 }, b: { k: 'val', v: 2 } }, {}), 3.5);
+  assert.deepStrictEqual(FLOW.finish(on).out, ['2 2.5 3']);
+  assert.strictEqual(FLOW.coerceInput('7.0'), 7); assert.strictEqual(FLOW.show(FLOW.coerceInput('7.0', true)), '7.0'); assert.strictEqual(FLOW.coerceInput('7', true), 7);
+});
+
 console.log(passed + ' passed, ' + failed + ' failed');
 process.exit(failed ? 1 : 0);
