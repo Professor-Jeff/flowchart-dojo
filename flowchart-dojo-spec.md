@@ -657,6 +657,27 @@ OPENING A FLOWGORITHM FILE (as built)
   it needs more than 150 shapes altogether. Opening a file
   replaces the chart on the canvas after asking, and can be undone.
 
+HOW ARROWS ARE DRAWN (as built)
+-------------------------------
+- An arrow normally leaves from the side of its shape that faces where
+  it is going and arrives as a smooth curve on the side that faces where
+  it came from. A Decision's yes and no never share a side.
+- An arrow GOES ROUND, with square corners, in two cases: when it loops
+  back up to a shape above it in the same column (the validated-input
+  loop: a check that sends the flow back to an earlier step), and when
+  its direct curve would run under another shape.
+- An arrow that goes round leaves by the left or right side of its
+  shape, runs along a lane clear of every shape in between, and comes in
+  at the same side of the shape it points to.
+- The side is the one a Decision's other arrow has not taken, else the
+  nearer clear one. Two arrows that go round on the same side get lanes
+  of their own, side by side.
+- Not done: a loop whose last step sits below and to one side of its
+  Decision still comes back as a curve to the Decision's corner. Coming
+  back in over the top of the Decision would read better.
+- This is drawing only. Nothing about routes is saved in a chart or a
+  link.
+
 ZOOM, PAN AND SELECTING SEVERAL SHAPES (as built)
 -------------------------------------------------
 - Zoom runs from 25% to 250%. Toolbar: minus, the percentage (click for

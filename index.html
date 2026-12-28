@@ -624,7 +624,7 @@ function ranked(from, to, sideways, ties) {
     return sc(q) - sc(p) || ties.indexOf(p) - ties.indexOf(q);
   });
 }
-function routes() {
+function routes(G) {
   var out = {}, taken = {};
   S.edges.forEach(function (e) {
     var f = byId(e.from), t = byId(e.to), key = e.from + ':' + e.port;
@@ -634,12 +634,66 @@ function routes() {
     if (dec) { var other = taken[e.from]; if (other === s) s = opts[1]; taken[e.from] = s; }
     out[key] = { s: s, t: ranked(t, f, 0.8, ['t', 'l', 'r', 'b'])[0] };
   });
+  if (G) goRound(out, G);
   return out;
+}
+/* ---- arrows that go round ----
+   An arrow that loops back up to a shape above it, or whose direct line would
+   run under another shape, is not drawn as a curve. It leaves by the side of
+   its shape, runs up or down a lane clear of everything in between, and comes
+   in at the same side of the shape it points to, with square corners.       */
+var LANE_GAP = 26, LANE_STEP = 14;
+function rectOf(n, G, pad) { var g = G[n.id]; return { l: n.x * CELL - g.w / 2 - pad, r: n.x * CELL + g.w / 2 + pad, t: n.y * CELL - g.h / 2 - pad, b: n.y * CELL + g.h / 2 + pad }; }
+function curveHits(e, r, G) {
+  var f = byId(e.from), t = byId(e.to), a = anchor(f, G[f.id], r.s), b = anchor(t, G[t.id], r.t), ns = NORMAL[r.s], nt = NORMAL[r.t];
+  var dist = Math.sqrt((b.x - a.x) * (b.x - a.x) + (b.y - a.y) * (b.y - a.y)), k = clamp(dist * 0.4, 28, 90);
+  var c1 = { x: a.x + ns[0] * k, y: a.y + ns[1] * k }, c2 = { x: b.x + nt[0] * k, y: b.y + nt[1] * k };
+  var others = S.nodes.filter(function (n) { return n.id !== e.from && n.id !== e.to; }).map(function (n) { return rectOf(n, G, 5); });
+  for (var i = 1; i < 16; i++) {
+    var u = i / 16, v = 1 - u, x = v * v * v * a.x + 3 * v * v * u * c1.x + 3 * v * u * u * c2.x + u * u * u * b.x, y = v * v * v * a.y + 3 * v * v * u * c1.y + 3 * v * u * u * c2.y + u * u * u * b.y;
+    if (others.some(function (q) { return x > q.l && x < q.r && y > q.t && y < q.b; })) return true;
+  }
+  return false;
+}
+function goRound(out, G) {
+  var lanes = [];                                   // the lanes already used: { x, y1, y2 }
+  S.edges.forEach(function (e) {
+    var key = e.from + ':' + e.port, r = out[key];
+    if (r.loop) return;
+    var f = byId(e.from), t = byId(e.to), F = rectOf(f, G, 0), T = rectOf(t, G, 0);
+    var back = T.b <= F.t && F.l < T.r && F.r > T.l;                          // the target is above, in the same column
+    if (!back && !curveHits(e, r, G)) return;
+    var y1 = Math.min(f.y, t.y) * CELL, y2 = Math.max(f.y, t.y) * CELL;
+    var between = S.nodes.filter(function (n) { return n.id !== e.from && n.id !== e.to; }).map(function (n) { return rectOf(n, G, 0); }).filter(function (q) { return q.b > y1 && q.t < y2; });
+    function lane(side) {                           // the nearest clear lane on that side
+      var d = side === 'l' ? -1 : 1, x = side === 'l' ? Math.min(F.l, T.l) - LANE_GAP : Math.max(F.r, T.r) + LANE_GAP;
+      for (var tries = 0; tries < 40; tries++) {
+        var hit = between.filter(function (q) { return x > q.l - LANE_GAP + 1 && x < q.r + LANE_GAP - 1; })[0];
+        if (hit) { x = d < 0 ? hit.l - LANE_GAP : hit.r + LANE_GAP; continue; }
+        if (lanes.some(function (L) { return Math.abs(L.x - x) < LANE_STEP - 1 && L.y1 < y2 && L.y2 > y1; })) { x += d * LANE_STEP; continue; }
+        break;
+      }
+      return x;
+    }
+    var other = f.kind === 'decision' ? out[e.from + ':' + (1 - e.port)] : null, busy = other && !other.loop ? other.s : null;
+    var xl = lane('l'), xr = lane('r'), cx = (f.x + t.x) / 2 * CELL;
+    var side = busy === 'l' ? 'r' : busy === 'r' ? 'l' : (cx - xl <= xr - cx ? 'l' : 'r');
+    if (side === 'l' && xl < -PADX + 30 && busy !== 'r') side = 'r';          // no room left of the canvas
+    var x = side === 'l' ? xl : xr;
+    lanes.push({ x: x, y1: y1, y2: y2 });
+    out[key] = { s: side, t: side, lane: x };
+  });
 }
 function edgePath(e, r, G) {
   var f = byId(e.from), t = byId(e.to), a = anchor(f, G[f.id], r.s), b = anchor(t, G[t.id], r.t);
   var ns = NORMAL[r.s], nt = NORMAL[r.t];
   if (r.loop) return { d: 'M' + a.x + ',' + a.y + 'C' + (a.x + 70) + ',' + a.y + ' ' + (b.x + 40) + ',' + (b.y - 70) + ' ' + b.x + ',' + b.y, a: a, ns: ns };
+  if (r.lane !== undefined) {                       // out to the lane, along it, and back in, with rounded corners
+    var x = r.lane, up = b.y < a.y ? -1 : 1, q = Math.min(10, Math.abs(b.y - a.y) / 2, Math.abs(x - a.x), Math.abs(x - b.x)), dx1 = x < a.x ? -1 : 1, dx2 = b.x < x ? -1 : 1;
+    if (Math.abs(b.y - a.y) < 1) return { d: 'M' + a.x + ',' + a.y + 'L' + b.x + ',' + b.y, a: a, ns: ns };
+    return { d: 'M' + a.x + ',' + a.y + 'L' + (x - dx1 * q) + ',' + a.y + 'Q' + x + ',' + a.y + ' ' + x + ',' + (a.y + up * q) +
+      'L' + x + ',' + (b.y - up * q) + 'Q' + x + ',' + b.y + ' ' + (x + dx2 * q) + ',' + b.y + 'L' + b.x + ',' + b.y, a: a, ns: ns };
+  }
   // two shapes pointing at each other: slide each arrow to its own side so they do not overlap
   if (edgeTo(e.to, e.from)) {
     var vx = b.x - a.x, vy = b.y - a.y, len = Math.sqrt(vx * vx + vy * vy) || 1, px = -vy / len * 9, py = vx / len * 9;
@@ -685,7 +739,7 @@ function render() {
   el('rect', { width: W, height: H, fill: '#fff' }, svg);
   el('rect', { width: W, height: H, fill: 'url(#dots)' }, svg);
 
-  var R = routes(), gEdges = el('g', {}, svg), gNodes = el('g', {}, svg), gLabels = el('g', {}, svg);
+  var R = routes(G), gEdges = el('g', {}, svg), gNodes = el('g', {}, svg), gLabels = el('g', {}, svg);
   S.edges.forEach(function (e) {
     var p = edgePath(e, R[e.from + ':' + e.port], G), on = sel && sel.type === 'edge' && sel.from === e.from && sel.port === e.port;
     var tk = took === e.from + ':' + e.port;
