@@ -223,7 +223,12 @@ The authoring panel as built
 - The prompt text takes a small Markdown subset (flow-md.js): **bold**,
   *italic*, `code`, list lines starting "- " or "1. ", a block between
   two lines of ``` shown exactly as typed, a blank line for a new
-  paragraph, and line breaks kept. Links, images, headings and HTML are
+  paragraph, and line breaks kept. A list line indented by a tab or two
+  spaces is a sublist of the item above, to three levels, and bullets
+  and numbers can mix. A numbered list that starts at a number other
+  than 1 keeps that number. In the Prompt box, Tab on a list line indents it
+  by two spaces and Shift+Tab brings it back; on any other line Tab
+  moves to the next field as usual. Links, images, headings and HTML are
   NOT formatted; they show as the characters typed, and the page builds
   the prompt from text nodes only, so a hand-made link cannot put markup
   or a clickable link on the page. Three or more stars in a row (a

@@ -14,6 +14,7 @@
   .prompt { margin: 0; max-width: 64rem; line-height: 1.4; }
   .prompt p, .prompt ul, .prompt ol, .prompt pre { margin: 0 0 .45rem; }
   .prompt > :last-child { margin-bottom: 0; }
+  .prompt li ul, .prompt li ol { margin: .1rem 0 .15rem; }
   .prompt ul, .prompt ol { padding-left: 1.5rem; }
   .prompt code, .prompt pre { font: 13px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; background: var(--bg); border-radius: 4px; }
   .prompt code { padding: 0 .25rem; }
@@ -264,7 +265,7 @@
       <div>
         <label>Title <input type="text" id="aTitle" maxlength="80" autocomplete="off"></label>
         <label>Prompt <span class="meta" id="aCount" style="font-weight:400"></span><textarea id="aText" maxlength="800" rows="6"></textarea></label>
-        <p class="meta" style="margin:.2rem 0 .5rem">Formatting: <code>**bold**</code>, <code>*italic*</code>, <code>`code`</code>, list lines starting <code>- </code> or <code>1. </code>, and a line of <code>```</code> before and after output to show exactly. The preview below shows what students see.</p>
+        <p class="meta" style="margin:.2rem 0 .5rem">Formatting: <code>**bold**</code>, <code>*italic*</code>, <code>`code`</code>, list lines starting <code>- </code> or <code>1. </code> (press <b>Tab</b> on one to indent it into a sublist, <b>Shift+Tab</b> to bring it back), and a line of <code>```</code> before and after output to show exactly. The preview below shows what students see.</p>
         <label class="chk"><input type="checkbox" id="aNd"> No decisions (hide the Decision shape from students)</label>
       </div>
       <div>
@@ -417,7 +418,7 @@
 <script src="flow-bank.js?v=2"></script>
 <script src="flow-demo.js?v=5"></script>
 <script src="flow-fprg.js?v=1"></script>
-<script src="flow-md.js?v=1"></script>
+<script src="flow-md.js?v=3"></script>
 <script>
 (function () {
 'use strict';
@@ -1565,13 +1566,15 @@ function showText(text) {
     inl.forEach(function (x) {
       if (typeof x === 'string') parent.appendChild(document.createTextNode(x));
       else if (x.code !== undefined) add(parent, 'code', x.code);
+      else if (x.list) putList(parent, x.list);
       else put(add(parent, x.b ? 'b' : 'i'), x.b || x.i);
     });
   }
+  function putList(parent, l) { var list = add(parent, l.type); if (l.start) list.start = l.start; l.items.forEach(function (it) { put(add(list, 'li'), it); }); }
   FLOWMD.parse(text).forEach(function (b) {
     if (b.type === 'pre') add(box, 'pre', b.text);
     else if (b.type === 'p') { var p = add(box, 'p'); b.lines.forEach(function (l, i) { if (i) add(p, 'br'); put(p, l); }); }
-    else { var list = add(box, b.type); b.items.forEach(function (it) { put(add(list, 'li'), it); }); }
+    else putList(box, b);
   });
 }
 function showPrompt() {
@@ -1830,6 +1833,34 @@ function exitAuthor() {
 $('author').addEventListener('toggle', function () { if ($('author').open) enterAuthor(); else exitAuthor(); });
 $('author').addEventListener('input', function (ev) { if (ev.target.id !== 'aLoad') formChanged(); });
 $('aAdd').onclick = function () { addTestRow({}); formChanged(); };
+/* Tab on a list line of the prompt indents it into a sublist, Shift+Tab brings
+   it back. On any other line Tab moves on to the next field as usual, so the
+   keyboard is never trapped in the box.                                     */
+$('aText').addEventListener('keydown', function (ev) {
+  if (ev.key !== 'Tab' || ev.ctrlKey || ev.metaKey || ev.altKey) return;
+  var ta = $('aText'), v = ta.value, a = ta.selectionStart, b = ta.selectionEnd;
+  var from = v.lastIndexOf('\n', a - 1) + 1, to = v.indexOf('\n', Math.max(b - (b > a && v[b - 1] === '\n' ? 1 : 0), a));
+  if (to < 0) to = v.length;
+  var lines = v.slice(from, to).split('\n');
+  if (!lines.some(function (l) { return FLOWMD.LIST_LINE.test(l); })) return;
+  ev.preventDefault();
+  var first = 0, total = 0;
+  var out = lines.map(function (l, i) {
+    if (!FLOWMD.LIST_LINE.test(l)) return l;
+    var d = 0, n = l;
+    if (!ev.shiftKey) { n = '  ' + l; d = 2; }
+    else if (l[0] === '\t') { n = l.slice(1); d = -1; }
+    else { var sp = /^ {1,2}/.exec(l); if (sp) { n = l.slice(sp[0].length); d = -sp[0].length; } }
+    if (i === 0) first = d;
+    total += d; return n;
+  }).join('\n');
+  if (!total || v.length + total > LIMITS.prompt) return;
+  ta.setSelectionRange(from, to);
+  var done = false; try { done = document.execCommand('insertText', false, out); } catch (e) {}     // keeps the box's own undo
+  if (!done || ta.value.length !== v.length + total) { ta.value = v.slice(0, from) + out + v.slice(to); }
+  ta.setSelectionRange(Math.max(from, a + first), Math.max(from, b + total));
+  formChanged();
+});
 $('aClear').onclick = function () { if (confirm('Clear the title, prompt and tests? (The chart on the canvas is kept.)')) { fillForm({}); formChanged(); } };
 function aSay(text, cls) { $('aMsg').textContent = text; $('aMsg').className = cls || ''; }
 
