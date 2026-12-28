@@ -220,6 +220,15 @@ The authoring panel as built
 - "Fill expected output from my chart" runs the reference chart on each
   test's inputs and writes what it outputs into Expected output. A test
   the chart cannot finish gets a note saying why.
+- The prompt text takes a small Markdown subset (flow-md.js): **bold**,
+  *italic*, `code`, list lines starting "- " or "1. ", a block between
+  two lines of ``` shown exactly as typed, a blank line for a new
+  paragraph, and line breaks kept. Links, images, headings and HTML are
+  NOT formatted; they show as the characters typed, and the page builds
+  the prompt from text nodes only, so a hand-made link cannot put markup
+  or a clickable link on the page. Three or more stars in a row (a
+  "****" blank to fill in), stars with spaces round them (a * b) and
+  underscores are left alone. The markup counts toward the 800 characters.
 - The form starts with no tests and says that is fine. A test row left
   wholly blank is ignored.
 - "Create assignment link" needs a title and a prompt, and expected

@@ -12,6 +12,13 @@
   header { padding: .8rem 1rem .4rem; max-width: 1300px; margin: 0 auto; }
   h1 { font-size: 1.35rem; margin: 0 0 .25rem; }
   .prompt { margin: 0; max-width: 64rem; line-height: 1.4; }
+  .prompt p, .prompt ul, .prompt ol, .prompt pre { margin: 0 0 .45rem; }
+  .prompt > :last-child { margin-bottom: 0; }
+  .prompt ul, .prompt ol { padding-left: 1.5rem; }
+  .prompt code, .prompt pre { font: 13px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; background: var(--bg); border-radius: 4px; }
+  .prompt code { padding: 0 .25rem; }
+  #author p.meta code { font: 12px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; background: var(--bg); padding: 0 .2rem; border-radius: 3px; white-space: nowrap; }
+  .prompt pre { padding: .4rem .55rem; border: 1px solid var(--line); white-space: pre-wrap; word-break: break-word; }
   .meta { color: var(--muted); font-size: .9rem; }
   .wrap { max-width: 1300px; margin: 0 auto; padding: .5rem 1rem 1.5rem; }
   .work { display: grid; grid-template-columns: 9.5rem minmax(0, 1fr) 17.5rem; gap: 1rem; align-items: start; }
@@ -245,7 +252,7 @@
   </div>
   <div id="promptBox">
     <h2 id="pTitle"></h2>
-    <p class="prompt" id="pText"></p>
+    <div class="prompt" id="pText"></div>
   </div>
   <p class="meta" id="howTo"><b>Drag</b> a shape onto the canvas (or click it), <b>double-click</b> a shape to type in it, and <b>drag from a dot</b> on a shape to another shape to draw an arrow. Then <b>Step</b> through it<span id="howTests">, and <b>Run tests</b></span>. New here? <a href="#demo=1&amp;b=evenodd" target="_blank" rel="noopener" id="demoLink">Watch a demo</a>.</p>
 </header>
@@ -257,6 +264,7 @@
       <div>
         <label>Title <input type="text" id="aTitle" maxlength="80" autocomplete="off"></label>
         <label>Prompt <span class="meta" id="aCount" style="font-weight:400"></span><textarea id="aText" maxlength="800" rows="6"></textarea></label>
+        <p class="meta" style="margin:.2rem 0 .5rem">Formatting: <code>**bold**</code>, <code>*italic*</code>, <code>`code`</code>, list lines starting <code>- </code> or <code>1. </code>, and a line of <code>```</code> before and after output to show exactly. The preview below shows what students see.</p>
         <label class="chk"><input type="checkbox" id="aNd"> No decisions (hide the Decision shape from students)</label>
       </div>
       <div>
@@ -409,6 +417,7 @@
 <script src="flow-bank.js?v=2"></script>
 <script src="flow-demo.js?v=5"></script>
 <script src="flow-fprg.js?v=1"></script>
+<script src="flow-md.js?v=1"></script>
 <script>
 (function () {
 'use strict';
@@ -1547,11 +1556,29 @@ function setPrompt() {
     writeHash();
   }
 }
+/* the prompt's text, with its small Markdown subset (flow-md.js). Built from
+   text nodes only: nothing typed in a prompt can become markup or a link.  */
+function showText(text) {
+  var box = $('pText'); box.textContent = '';
+  function add(parent, tag, text) { var e = document.createElement(tag); if (text !== undefined) e.textContent = text; parent.appendChild(e); return e; }
+  function put(parent, inl) {
+    inl.forEach(function (x) {
+      if (typeof x === 'string') parent.appendChild(document.createTextNode(x));
+      else if (x.code !== undefined) add(parent, 'code', x.code);
+      else put(add(parent, x.b ? 'b' : 'i'), x.b || x.i);
+    });
+  }
+  FLOWMD.parse(text).forEach(function (b) {
+    if (b.type === 'pre') add(box, 'pre', b.text);
+    else if (b.type === 'p') { var p = add(box, 'p'); b.lines.forEach(function (l, i) { if (i) add(p, 'br'); put(p, l); }); }
+    else { var list = add(box, b.type); b.items.forEach(function (it) { put(add(list, 'li'), it); }); }
+  });
+}
 function showPrompt() {
   $('howTests').hidden = !(PROMPT && PROMPT.tests.length);        // no tests, so nothing to run
   if (authoring) {
     $('pTitle').className = ''; $('pTitle').textContent = (PROMPT.title || '(no title yet)') + ' \u2014 preview';
-    $('pText').textContent = PROMPT.text || '(no prompt text yet)';
+    if (PROMPT.text) showText(PROMPT.text); else $('pText').textContent = '(no prompt text yet)';
     return;
   }
   $('pickBar').hidden = !!Q.q;
@@ -1560,7 +1587,7 @@ function showPrompt() {
   $('newValsBtn').hidden = !(PROMPT && Q.b);
   $('pTitle').textContent = PROMPT ? PROMPT.title : 'Free drawing';
   $('pTitle').className = '';
-  $('pText').textContent = PROMPT ? PROMPT.text : 'No prompt: draw any chart you like and step through it. Choose a practice prompt above to get a task with tests.';
+  if (PROMPT) showText(PROMPT.text); else $('pText').textContent = 'No prompt: draw any chart you like and step through it. Choose a practice prompt above to get a task with tests.';
   if (linkBad && !readOnly) { $('pTitle').textContent = 'This link is damaged'; $('pTitle').className = 'linkBad'; $('pText').textContent = 'The assignment in this link could not be read. Copy the link again from where it was posted.'; }
 }
 function openWork() {
