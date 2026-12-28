@@ -604,13 +604,40 @@ test('a built-in function cannot stand as a step of its own; the chart\u2019s ow
   var abs = box('abs', [N('start', 'x'), N('end', '"mine"')]);
   assert.deepStrictEqual(FLOW.finish(FLOW.start(withBoxes(chain([N('start'), N('output', 'abs(-1)'), N('end')]), [abs]))).out, ['mine']);
 });
-test('a call finds the chart\u2019s function whatever its capitals, unless two differ only in capitals', function () {
-  var c = withBoxes(chain([N('start'), N('output', 'SQUARE(3) + Square(1)'), N('process', 'square(2)'), N('end')]), [SQUARE()]);
-  assert.deepStrictEqual(FLOW.check(c), []);
-  assert.deepStrictEqual(FLOW.finish(FLOW.start(c)).out, ['10']);
+test('capitals matter in a function\u2019s name, and the message says which name was meant', function () {
+  function msgs(c) { return FLOW.check(c).map(function (p) { return p.code + ': ' + p.msg; }); }
+  var c = withBoxes(chain([N('start'), N('output', 'SQUARE(3)'), N('process', 'Square(2)'), N('end')]), [SQUARE()]);
+  assert.deepStrictEqual(msgs(c), ['parse: There is no function called SQUARE. Did you mean square? Capitals matter.', 'parse: There is no function called Square. Did you mean square? Capitals matter.']);
+  // two functions that differ only in capitals are two functions
   var two = withBoxes(chain([N('start'), N('output', 'F(1) & f(1) '), N('end')]), [box('f', [N('start', 'x'), N('end', '"low"')]), box('F', [N('start', 'x'), N('end', '"cap"')])]);
   assert.deepStrictEqual(FLOW.finish(FLOW.start(two)).out, ['caplow']);
-  assert.ok(FLOW.check(withBoxes(chain([N('start'), N('output', 'f(1)'), N('end')]), [box('Fa', [N('start', 'x'), N('end', 'x')])])).length === 1);
+  // a built-in function is read in any capitals, and a near miss of a function of the chart does not hide it
+  assert.deepStrictEqual(FLOW.finish(FLOW.start(withBoxes(chain([N('start'), N('output', 'ABS(-2) + abs(-1)'), N('end')]), [SQUARE()]))).out, ['3']);
+});
+test('capitals matter in a variable\u2019s name: caught before running, and explained if it gets as far as running', function () {
+  function msgs(c) { return FLOW.check(c).map(function (p) { return p.node + ' ' + p.code + ': ' + p.msg; }); }
+  var c = chain([N('start'), N('input', 'n'), N('process', 'total \u2190 0\ntotal \u2190 Total + N'), N('decision', 'TOTAL > 3'), N('output', 'total, Total'), N('end')]);
+  c.edges.push({ from: 3, port: 1, to: 5 });
+  assert.deepStrictEqual(msgs(c), [
+    '2 capitals: Total is never given a value, but total is. Did you mean total? Capitals matter.',
+    '2 capitals: N is never given a value, but n is. Did you mean n? Capitals matter.',
+    '3 capitals: TOTAL is never given a value, but total is. Did you mean total? Capitals matter.',
+    '4 capitals: Total is never given a value, but total is. Did you mean total? Capitals matter.']);
+  // both spellings set: two variables, nothing to report
+  assert.deepStrictEqual(msgs(chain([N('start'), N('process', 'a \u2190 1\nA \u2190 2'), N('output', 'a + A'), N('end')])), []);
+  // a name that is simply never set is left for the run to report, as before
+  assert.deepStrictEqual(msgs(chain([N('start'), N('output', 'x'), N('end')])), []);
+  // lists, items and what a function is given all count
+  assert.deepStrictEqual(msgs(chain([N('start'), N('process', 'scores \u2190 List(2)\nScores[0] \u2190 1'), N('input', 'SCORES[1]'), N('output', 'Size(scores)'), N('end')])),
+    ['1 capitals: Scores is never given a value, but scores is. Did you mean scores? Capitals matter.', '2 capitals: SCORES is never given a value, but scores is. Did you mean scores? Capitals matter.']);
+  var fn = box('twice', [N('start', 'value'), N('end', 'Value * 2')]);
+  assert.deepStrictEqual(FLOW.check(withBoxes(chain([N('start'), N('output', 'twice(2)'), N('end')]), [fn])).map(function (p) { return p.box + ' ' + p.code; }), ['0 capitals']);
+  // pi: a chart that sets pi and then writes Pi would quietly get the built-in one, so it is caught too
+  assert.deepStrictEqual(msgs(chain([N('start'), N('process', 'pi \u2190 3'), N('output', 'Pi'), N('end')])), ['2 capitals: Pi is never given a value, but pi is. Did you mean pi? Capitals matter.']);
+  // at run time (a name set only on a path not taken is not a capitals problem, so the run explains it)
+  var vars = { total: 5 }, err = null;
+  try { FLOW.evalExpr({ k: 'var', n: 'Total' }, vars); } catch (e) { err = e.message; }
+  assert.strictEqual(err, 'Total has no value yet. Did you mean total? Capitals matter.');
 });
 test('pi is there to use, and a chart can still set its own', function () {
   assert.deepStrictEqual(outs(['ToFixed(pi, 4)', 'ToFixed(Pi * 2, 2)', 'ToFixed(π, 2)']), ['3.1416', '6.28', '3.14']);

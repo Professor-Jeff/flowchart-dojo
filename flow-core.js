@@ -181,13 +181,19 @@ Parser.prototype.atom = function () {
   fail('Did not expect ' + this.show() + ' here.');
 };
 function hasBox(boxes, name) { return !!boxes && Object.prototype.hasOwnProperty.call(boxes, name); }
-/* the chart's function a call means: the one spelled exactly so, else the only one that differs just in capitals. -> its name, or null */
-function boxNamed(boxes, name) {
-  if (hasBox(boxes, name)) return name;
-  var low = name.toLowerCase(), hits = boxes ? Object.keys(boxes).filter(function (k) { return k.toLowerCase() === low; }) : [];
-  return hits.length === 1 ? hits[0] : null;
+/* Names a chart makes up (its variables and its functions) must be spelled the same way every time, capitals included,
+   as in Python and C++. What the notation supplies (and, mod, Sqrt) is read in any capitals.
+   nearName: the name in `names` that differs from `name` only in capitals, or null. */
+function nearName(names, name) {
+  var low = name.toLowerCase();
+  for (var i = 0; i < names.length; i++) if (names[i] !== name && names[i].toLowerCase() === low) return names[i];
+  return null;
 }
+var CAPITALS = ' Capitals matter.';
+function boxNamed(boxes, name) { return hasBox(boxes, name) ? name : null; }
 function noBox(boxes, name) {
+  var near = boxes ? nearName(Object.keys(boxes), name) : null;
+  if (near) fail('There is no function called ' + name + '. Did you mean ' + near + '?' + CAPITALS);
   fail('There is no function called ' + name + ' in this chart, and it is not one of the built-in ones.');
 }
 
@@ -424,6 +430,8 @@ function evalExpr(e, vars, call) {
     case 'val': return e.v;
     case 'var':
       if (!(e.n in vars)) {
+        var like = nearName(Object.keys(vars), e.n);
+        if (like) fail(e.n + ' has no value yet. Did you mean ' + like + '?' + CAPITALS);
         if (e.n.toLowerCase() === 'pi' || e.n === 'π') return Math.PI;      // pi is there to use, unless the chart sets a pi of its own
         fail(e.n + ' has no value yet.');
       }
@@ -522,6 +530,38 @@ function compileOne(chart, opts, ctx, problems, box) {
   /* a box gives back one result or none: if any End says a result, every End must */
   if (box !== null && ends.some(function (i) { return String(src[i].text || '').trim(); }))
     ends.forEach(function (i) { if (!String(src[i].text || '').trim()) prob(i, 'no-result', 'This Return hands nothing back, but another Return of this function returns a value. Every Return of a function must do the same.'); });
+  /* capitals: a name that is used but never set, when a name that IS set differs from it only in capitals */
+  var setNames = [], isSet = Object.create(null);
+  function sets(n) { if (!isSet[n]) { isSet[n] = true; setNames.push(n); } }
+  function root(t) { while (t.k === 'idx') t = t.a; return t.k === 'var' ? t.n : null; }
+  nodes.forEach(function (nd) {
+    if (!nd.ast) return;
+    if (nd.kind === 'start') nd.ast.forEach(sets);
+    else if (nd.kind === 'input') nd.ast.forEach(function (it) { if (typeof it === 'string') sets(it); });
+    else if (nd.kind === 'process') nd.ast.forEach(function (l) { if (l.name) sets(l.name); });
+  });
+  function used(e, out) {
+    if (!e) return;
+    if (e.k === 'var') out.push(e.n);
+    else if (e.k === 'un') used(e.a, out);
+    else if (e.k === 'bin') { used(e.a, out); used(e.b, out); }
+    else if (e.k === 'idx') { used(e.a, out); used(e.i, out); }
+    else if (e.k === 'list') e.items.forEach(function (x) { used(x, out); });
+    else if (e.k === 'call' || e.k === 'fn') e.args.forEach(function (x) { used(x, out); });
+  }
+  nodes.forEach(function (nd, i) {
+    if (!nd.ast) return;
+    var names = [];
+    if (nd.kind === 'process') nd.ast.forEach(function (l) { if (l.call) used(l.call, names); else { used(l.expr, names); if (l.target) used(l.target, names); } });
+    else if (nd.kind === 'input') nd.ast.forEach(function (it) { if (typeof it !== 'string') used(it.target, names); });
+    else if (nd.kind === 'output') nd.ast.forEach(function (x) { used(x, names); });
+    else if (nd.kind === 'decision' || nd.kind === 'end') used(nd.ast, names);
+    var told = {};
+    names.forEach(function (n) {
+      var like = isSet[n] ? null : nearName(setNames, n);
+      if (like && !told[n]) { told[n] = true; prob(i, 'capitals', n + ' is never given a value, but ' + like + ' is. Did you mean ' + like + '?' + CAPITALS); }
+    });
+  });
   nodes.forEach(function (nd, i) {
     if (nd.kind === 'decision') {
       var y = nd.out[0] === null, n = nd.out[1] === null;

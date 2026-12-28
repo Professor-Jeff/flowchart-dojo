@@ -367,6 +367,7 @@
           <tr><td><b>Process</b></td><td>set a value, one per line: <code>total ← total + n</code> (you can type <code>&lt;-</code> or <code>=</code> for the arrow)</td></tr>
           <tr><td><b>Decision</b></td><td>a yes/no question: <code>n mod 2 = 0</code>, <code>a &gt;= b and a &gt;= c</code></td></tr>
           <tr><td><b>Arithmetic</b></td><td><code>+ - * /</code>, and <code>div</code> and <code>mod</code> for whole-number division and remainder. <code>/</code> always gives the exact answer (7 / 2 is 3.5). <code>&amp;</code> joins values as text: <code>"Total: " &amp; total</code>.</td></tr>
+          <tr><td><b>Capitals</b></td><td>Names you make up must be spelled the same way every time, capitals included: <code>total</code> and <code>Total</code> are two different variables, as they are in Python and C++. The same goes for the names of your functions. Words the notation gives you (<code>and</code>, <code>mod</code>, <code>Sqrt</code>) work in any capitals.</td></tr>
           <tr><td><b>Powers</b></td><td><code>^</code> (or <code>**</code>) raises to a power: <code>r ^ 2</code>. It is worked out before <code>*</code> and <code>/</code>. With a minus sign in front, or two powers in a row, use brackets: <code>(-2) ^ 2</code>.</td></tr>
           <tr><td><b>Built-in functions</b></td><td>Maths: <code>Sqrt(x)</code>, <code>Abs(x)</code>, <code>Int(x)</code> (drops the fraction), <code>Sgn(x)</code>, <code>Sin Cos Tan ArcSin ArcCos ArcTan</code> (in radians), <code>Ln Log Log10</code>, and <code>pi</code>. Text: <code>Len(s)</code>, <code>Char(s, i)</code> (places count from 0). Converting: <code>ToInteger(s)</code>, <code>ToReal(s)</code>, <code>ToString(x)</code>, <code>ToFixed(x, places)</code>, <code>ToChar(code)</code>, <code>ToCode(c)</code>. <code>Random(n)</code> picks a whole number from 0 to n - 1. Capitals do not matter. These are the same names Flowgorithm uses.</td></tr>
           <tr><td><b>Lists</b></td><td>A list holds several values under one name. Write one out, <code>scores ← [90, 75, 60]</code>, or make an empty one of a given size, <code>scores ← List(3)</code>. Items are numbered from 0: <code>scores[0]</code> is the first. Set one with <code>scores[i] ← 100</code>, read into one with an Input of <code>scores[i]</code>, and ask how many with <code>Size(scores)</code>. A function handed a list works on that same list, and a function can give a list back as its result: <code>[low, high]</code>.</td></tr>
@@ -417,11 +418,11 @@
 <footer>Your chart is saved in this browser only. Nothing is sent anywhere.<span id="clearWrap"> · <a href="#" id="clearLink">Clear my saved work</a></span> · <a href="#" id="keyLink">instructor</a> <span id="keyBox" hidden><input type="password" id="keyInput" placeholder="instructor key" aria-label="Instructor key"> <button id="keyGo">Unlock</button> <span id="keyMsg"></span></span></footer>
 
 <script src="dojo-core.js?v=1"></script>
-<script src="flow-core.js?v=9"></script>
+<script src="flow-core.js?v=10"></script>
 <script src="flow-pack.js?v=3"></script>
 <script src="flow-bank.js?v=2"></script>
 <script src="flow-demo.js?v=5"></script>
-<script src="flow-fprg.js?v=3"></script>
+<script src="flow-fprg.js?v=4"></script>
 <script src="flow-md.js?v=3"></script>
 <script>
 (function () {

@@ -132,6 +132,27 @@ test('arrays come in as lists and run', function () {
   assert.deepStrictEqual(FLOW.finish(FLOW.start(old.chart)).out, ['5']);
 });
 
+test('names that differ only in capitals are given one spelling, as Flowgorithm reads them', function () {
+  var fns = '<function name="Main" type="None" variable=""><parameters/><body>' +
+    '<declare name="Total, count" type="Integer" array="False" size=""/><assign variable="total" expression="0"/>' +
+    '<for variable="COUNT" start="1" end="3" direction="inc" step="1"><assign variable="TOTAL" expression="total + Count"/></for>' +
+    '<output expression="&quot;total and Count: &quot; &amp; TOTAL &amp; tostring(count) &amp; (Not False)" newline="True"/>' +
+    '<call expression="SHOW(total)"/><output expression="Twice(PI) &gt; 6 AND true" newline="True"/></body></function>' +
+    '<function name="Show" type="None" variable=""><parameters><parameter name="Value" type="Integer" array="False"/></parameters><body><output expression="value" newline="True"/></body></function>' +
+    '<function name="twice" type="Real" variable="Result"><parameters><parameter name="x" type="Real" array="False"/></parameters><body><assign variable="result" expression="X * 2"/></body></function>';
+  var r = FPRG.read(file(fns)), texts = r.chart.nodes.map(function (n) { return n.text; });
+  assert.strictEqual(texts[1], 'Total \u2190 0');                                   // the Declare's spelling wins
+  assert.strictEqual(texts[2], 'count \u2190 1');
+  assert.strictEqual(texts[4], 'Total \u2190 Total + count');
+  assert.strictEqual(texts[6], '"total and Count: " & Total & tostring(count) & (Not False)');   // text in quotes, built-ins and the notation's words are untouched
+  assert.strictEqual(texts[7], 'Show(Total)');                                       // a call takes the function's own spelling
+  assert.strictEqual(texts[8], 'twice(PI) > 6 AND true');
+  assert.strictEqual(r.chart.boxes[0].nodes[0].text, 'Value'); assert.strictEqual(r.chart.boxes[0].nodes[1].text, 'Value');
+  assert.strictEqual(r.chart.boxes[1].nodes[1].text, 'Result \u2190 x * 2'); assert.strictEqual(r.chart.boxes[1].nodes[2].text, 'Result');
+  assert.deepStrictEqual(FLOW.check(r.chart), []);
+  assert.deepStrictEqual(FLOW.finish(FLOW.start(r.chart)).out, ['total and Count: 64true', '6', 'true']);
+});
+
 test('expressions come through unchanged: entities, line breaks, spellings', function () {
   var r = FPRG.read(file(main('<assign variable="ok" expression="n &gt; 0&#13;&#10;   &amp;&amp; (c == &quot;y&quot; || c == &apos;Y&apos;)"/><if expression="not ok and x &lt;&gt; 3"><then/><else/></if>')));
   assert.strictEqual(r.chart.nodes[1].text, 'ok ← n > 0 && (c == "y" || c == \'Y\')');

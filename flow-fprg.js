@@ -74,10 +74,38 @@ function kid(node, tag) { return kids(node, tag)[0] || null; }
 /* ================= statements -> shapes ================= */
 var ROW = 6, COL = 16, X0 = 14;      // grid cells between rows of shapes and between columns
 function oneLine(s) { return String(s === undefined || s === null ? '' : s).replace(/\s+/g, ' ').trim(); }
+var raw = oneLine;
+
+/* Flowgorithm ignores capitals in names (Total and total are one variable) and the dojo does not. So each name is given
+   ONE spelling as the file is read: the one in its Declare (or its parameter list, or where it is first met), and a call
+   takes the spelling of the function it calls. Text between quotes, the notation's own words and built-in functions are left as they are.
+   vars: { lower-case name: the spelling to use } for this function; fns: the same for the file's function names. */
+var KEEP = { 'true': 1, 'false': 1, and: 1, or: 1, not: 1, mod: 1, pi: 1 };
+function canon(text, vars, fns) {
+  return text.replace(/"[^"]*"?|'[^']*'?|[\p{L}_][\p{L}\p{N}_]*/gu, function (w, at) {
+    if (w[0] === '"' || w[0] === "'") return w;
+    var low = w.toLowerCase();
+    if (/^\s*\(/.test(text.slice(at + w.length))) return fns[low] || w;       // a call: one of the file's functions, else a built-in one
+    if (KEEP[low]) return w;
+    if (!vars[low]) vars[low] = w;
+    return vars[low];
+  });
+}
 
 /* -> { nodes, edges } for one function; notes: things to tell the user (a Set-like object of text -> count) */
-function build(fn, isMain, notes) {
-  var nodes = [], edges = [];
+function build(fn, isMain, notes, fns) {
+  var nodes = [], edges = [], vars = Object.create(null);
+  fns = fns || {};
+  function oneLine(s) { return canon(raw(s), vars, fns); }
+  /* the spellings to keep: parameters and the return variable first, then every Declare, wherever it sits */
+  (kid(fn, 'parameters') ? kids(kid(fn, 'parameters'), 'parameter') : []).forEach(function (p) { oneLine(p.attrs.name); });
+  if (raw(fn.attrs.type) !== 'None') oneLine(fn.attrs.variable);
+  (function declared(list) {
+    list.forEach(function (st) {
+      if (st.tag === 'declare') { var nm = st.attrs.name !== undefined ? st.attrs.name : String(st.attrs.variables || '').replace(/\[[^\]]*\]/g, ''); raw(nm).split(',').forEach(function (x) { if (x.trim()) oneLine(x.trim()); }); }
+      declared(st.kids);
+    });
+  })((kid(fn, 'body') || { kids: [] }).kids);
   function note(msg) { notes[msg] = (notes[msg] || 0) + 1; }
   function add(kind, text, x, y) { nodes.push({ kind: kind, text: text, x: x, y: y }); return nodes.length - 1; }
   function link(pending, to) { pending.forEach(function (p) { edges.push({ from: p.from, port: p.port, to: to }); }); }
@@ -143,7 +171,7 @@ function build(fn, isMain, notes) {
   var params = kid(fn, 'parameters'), given = params ? kids(params, 'parameter').map(function (p) { return oneLine(p.attrs.name); }).filter(Boolean) : [];
   var s = add('start', isMain ? '' : given.join(', '), X0, 2);
   var r = seq((kid(fn, 'body') || { kids: [] }).kids, X0, 2 + ROW, [{ from: s, port: 0 }]);
-  var gives = oneLine(fn.attrs.variable), none = !gives || oneLine(fn.attrs.type) === 'None';
+  var gives = oneLine(fn.attrs.variable), none = !gives || raw(fn.attrs.type) === 'None';
   link(r.pending, add('end', isMain || none ? '' : gives, X0, r.y));
   return { nodes: nodes, edges: edges };
 }
@@ -156,9 +184,11 @@ function read(text) {
   var fns = kids(doc, 'function');
   if (!fns.length) fail('This Flowgorithm file holds no program.');
   var main = fns.filter(function (f) { return oneLine(f.attrs.name).toLowerCase() === 'main'; })[0] || fns[0];
-  var notes = {}, chart = build(main, true, notes);
+  var names = Object.create(null);
+  fns.forEach(function (f) { var nm = oneLine(f.attrs.name); if (f !== main && nm && !names[nm.toLowerCase()]) names[nm.toLowerCase()] = nm; });
+  var notes = {}, chart = build(main, true, notes, names);
   chart.boxes = fns.filter(function (f) { return f !== main; }).map(function (f) {
-    var b = build(f, false, notes);
+    var b = build(f, false, notes, names);
     return { name: oneLine(f.attrs.name), desc: '', nodes: b.nodes, edges: b.edges };
   });
   var title = '', at = kid(doc, 'attributes');

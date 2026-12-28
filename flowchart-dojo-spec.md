@@ -157,9 +157,29 @@ Built-in functions
 - Each refuses the wrong kind or number of values with a message that
   names the function (Sqrt of a negative, Char past the end of the text).
 - Not built from Flowgorithm's list: EOF, which belongs to files.
-- A call finds the chart's own function whatever capitals it is typed in
-  (as in Flowgorithm), unless two functions differ only in capitals, when
-  the exact spelling is needed. Variable names are still case-sensitive.
+
+Capitals (decided December 2026)
+- Names a chart makes up, its variables and its functions, must be
+  spelled the same way every time, capitals included: total and Total
+  are two different names. This is the rule in Python and C++, and the
+  notation keeps it as a ramp into them. Flowgorithm ignores capitals;
+  that is friendlier at first and has to be unlearned later.
+- What the notation supplies is read in any capitals: and, or, not, mod,
+  div, true, false, and the built-in functions (Sqrt, sqrt).
+- The cost of the rule is a confusing failure, so the failure is named:
+  - Before running (under Checks, code "capitals"): a name that is used
+    but never given a value, when a name that IS given a value differs
+    from it only in capitals. "Total is never given a value, but total
+    is. Did you mean total? Capitals matter." Givens, Input names and
+    Process assignments count as giving a value. If both spellings are
+    given values they are two variables and nothing is said.
+  - A call: "There is no function called Square. Did you mean square?
+    Capitals matter."
+  - While running: "Total has no value yet. Did you mean total? Capitals
+    matter.", for the case the check cannot see (a name set only on a
+    path that was not taken).
+- A chart that sets its own pi and then writes Pi would quietly get the
+  built-in value, so that is caught by the same check.
 - An Output whose text holds a line break (made with ToChar(13) or
   ToChar(10), the Flowgorithm idiom) writes more than one line.
 - A name may use letters of any alphabet (sayı, größe), then digits and _.
@@ -639,15 +659,19 @@ OPENING A FLOWGORITHM FILE (as built)
   functions (see Built-in functions). Anything that is not, such as
   EOF, arrives as typed and is caught by the ordinary
   checks. A Call written without brackets (Greet) is given them
-  (Greet()). Flowgorithm ignores capitals in variable names and the dojo
-  does not.
+  (Greet()).
+- Flowgorithm ignores capitals in names and the dojo does not, so each
+  name is given one spelling as the file is read: the spelling in its
+  Declare (or parameter list, or where it is first met), and a call
+  takes the spelling of the function it calls. Text between quotes, the
+  notation's words and built-in functions are left as written.
 - Measured on 149 real .fprg files from public repositories (December
   2026): all open, and 138 have nothing listed under Checks (69 before
   powers and built-in functions, 106 before lists). Fed small numbers as
-  input, 108 of those run to End. Most of the rest stop because a
-  variable Flowgorithm declares as String was read as a number here, or
-  because its names ignore capitals: the Declare's type and the capitals
-  rule are the next gap. The files
+  input, 113 of those run to End (108 before names were given one
+  spelling). Most of the rest stop because a variable Flowgorithm
+  declares as String was read as a number here: the Declare's type is
+  the next gap. The files
   are not kept in the repository.
 - The function called Main becomes the chart. Every other function
   becomes a function on its own tab: its parameters are the function's givens and
