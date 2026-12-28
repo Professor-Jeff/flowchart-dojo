@@ -99,7 +99,7 @@ function build(fn, isMain, notes) {
         case 'output':
           if (a.newline === 'False') note('An Output set not to end its line: here every Output ends the line.');
           simple('output', oneLine(a.expression)); break;
-        case 'call': simple('process', oneLine(a.expression)); break;
+        case 'call': d = oneLine(a.expression); simple('process', /^[\p{L}_][\p{L}\p{N}_]*$/u.test(d) ? d + '()' : d); break;      // Flowgorithm lets a call to a function that is given nothing be written without its ( )
         case '(empty)': simple('process', ''); note('An empty loop was given an empty Process, to be filled in.'); break;
         case 'if':
           d = add('decision', oneLine(a.expression), x, y); link(pending, d); placed(d);
@@ -129,7 +129,7 @@ function build(fn, isMain, notes) {
           edges.push({ from: d, port: 0, to: b.first });
           pending = [{ from: d, port: 1 }]; y = b.y + ROW; w = Math.max(w, b.w, 1);
           break;
-        case 'more': case 'comment': break;
+        case 'more': case 'comment': case 'breakpoint': break;      // nothing to run
         default: note('A “' + st.tag + '” shape is not something the dojo has: it was left out.');
       }
     });

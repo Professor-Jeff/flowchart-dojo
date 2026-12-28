@@ -98,11 +98,16 @@ test('what the dojo does not have is left out and reported, never guessed', func
   assert.strictEqual(r.chart.nodes.length, 4);                      // Start, two Outputs, End
   assert.ok(r.notes.some(function (n) { return /Lists \(arrays\)/.test(n); }));
   assert.ok(r.notes.some(function (n) { return /“turn” shape/.test(n); }));
-  assert.ok(r.notes.some(function (n) { return /“breakpoint” shape/.test(n); }));
+  assert.ok(!r.notes.some(function (n) { return /breakpoint/.test(n); }));      // a breakpoint is dropped without comment
   assert.ok(r.notes.some(function (n) { return /not to end its line/.test(n); }));
-  // a built-in function the notation lacks comes through as written and is caught by the ordinary checks
-  var p = FLOW.check(r.chart);
-  assert.strictEqual(p.length, 1); assert.ok(/There is no function called Random in this chart/.test(p[0].msg));
+  // Flowgorithm's built-in functions come through as written and run
+  assert.strictEqual(FLOW.check(r.chart).length, 0);
+  // a function it does not have is caught by the ordinary checks
+  var p = FLOW.check(FPRG.read(file(main('<output expression="Split(s)" newline="True"/>'))).chart);
+  assert.strictEqual(p.length, 1); assert.ok(/There is no function called Split in this chart/.test(p[0].msg));
+  // a call written without its brackets is given them
+  var bare = FPRG.read(file(main('<call expression="Greet"/>') + '<function name="Greet" type="None" variable=""><parameters/><body><output expression="1" newline="True"/></body></function>'));
+  assert.strictEqual(bare.chart.nodes[1].text, 'Greet()'); assert.strictEqual(FLOW.check(bare.chart).length, 0);
   // several of the same note are counted, not repeated
   var many = FPRG.read(file(main('<declare name="a" type="Integer" array="False" size=""/><declare name="b" type="Integer" array="False" size=""/><assign variable="a" expression="1"/>')));
   assert.deepStrictEqual(many.notes, ['Declare shapes were left out: here a variable is created the first time it is set. (2 times)']);

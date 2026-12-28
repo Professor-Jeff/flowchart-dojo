@@ -23,9 +23,11 @@ function fail(msg) { throw new FlowError(msg); }
 /* ================= reading the text into tokens ================= */
 var WORDS = { 'true': ['bool', true], 'false': ['bool', false], 'and': ['op', 'and'], 'or': ['op', 'or'],
   'not': ['op', 'not'], 'div': ['op', 'div'], 'mod': ['op', 'mod'] };
-var TWO = { '<=': '<=', '>=': '>=', '==': '==', '!=': '!=', '<>': '!=', '&&': 'and', '||': 'or', '//': 'div' };
+var TWO = { '<=': '<=', '>=': '>=', '==': '==', '!=': '!=', '<>': '!=', '&&': 'and', '||': 'or', '//': 'div', '**': '^' };
 var ONE = { '+': '+', '-': '-', '*': '*', '/': '/', '(': '(', ')': ')', ',': ',', '<': '<', '>': '>', '=': '=',
-  '!': '!', '%': 'mod', '&': '&', '←': '<-', '≠': '!=', '≤': '<=', '≥': '>=', '×': '*', '÷': '/' };
+  '!': '!', '%': 'mod', '&': '&', '←': '<-', '≠': '!=', '≤': '<=', '≥': '>=', '×': '*', '÷': '/',
+  '^': '^', '↑': '^', '¬': '!', '∧': 'and', '∨': 'or' };
+var NAME_RE = /^[\p{L}_][\p{L}\p{N}_]*/u;      // a name: a letter (of any alphabet) or _, then letters, digits and _
 
 function tokenize(src) {
   // curly quotes (tablets type them) count as straight ones
@@ -36,7 +38,7 @@ function tokenize(src) {
     var c = src[i], rest = src.slice(i);
     if (/\s/.test(c)) { i++; continue; }
     if ((m = /^(\d+\.?\d*|\.\d+)/.exec(rest))) {
-      if (/^[A-Za-z_]/.test(src.slice(i + m[0].length))) fail('A name cannot start with a digit.');
+      if (NAME_RE.test(src.slice(i + m[0].length))) fail('A name cannot start with a digit.');
       push('num', Number(m[0]), m[0].length); continue;
     }
     if (c === '"' || c === "'") {
@@ -44,12 +46,11 @@ function tokenize(src) {
       if (j < 0) fail('This text is missing its closing quote.');
       push('str', src.slice(i + 1, j), j - i + 1); continue;
     }
-    if ((m = /^[A-Za-z_][A-Za-z0-9_]*/.exec(rest))) {
+    if ((m = NAME_RE.exec(rest))) {
       var w = WORDS[m[0].toLowerCase()];
       if (w) push(w[0], w[1], m[0].length); else push('id', m[0], m[0].length);
       continue;
     }
-    if (rest.slice(0, 2) === '**') fail('** (power) is not part of the notation.');
     if (TWO[rest.slice(0, 2)]) { push('op', TWO[rest.slice(0, 2)], 2); continue; }
     if (ONE[c]) { push('op', ONE[c], 1); continue; }
     if (c === ';') fail('No semicolons needed. Put each step on its own line.');
@@ -116,12 +117,22 @@ Parser.prototype.add = function () {
   }
 };
 Parser.prototype.mul = function () {
-  var a = this.unary();
+  var a = this.pow();
   for (;;) {
     var t = this.peek();
-    if (t.t === 'op' && (t.v === '*' || t.v === '/' || t.v === 'div' || t.v === 'mod')) { this.i++; a = { k: 'bin', op: t.v, a: a, b: this.unary() }; }
+    if (t.t === 'op' && (t.v === '*' || t.v === '/' || t.v === 'div' || t.v === 'mod')) { this.i++; a = { k: 'bin', op: t.v, a: a, b: this.pow() }; }
     else return a;
   }
+};
+/* ^ is "to the power of". Mathematics, Python and Flowgorithm do not agree on what  -2 ^ 2  and  2 ^ 3 ^ 2  mean,
+   so neither is guessed at: both ask for brackets. A minus after the ^ is fine:  2 ^ -1                          */
+Parser.prototype.pow = function () {
+  var signed = this.isOp('-') || this.isOp('+'), a = this.unary();
+  if (!this.take('^')) return a;
+  if (signed) fail('Put brackets round the part that is raised to a power, like  (-2) ^ 2  or  -(2 ^ 2)');
+  a = { k: 'bin', op: '^', a: a, b: this.unary() };
+  if (this.isOp('^')) fail('Use brackets when one power follows another, like  (2 ^ 3) ^ 2  or  2 ^ (3 ^ 2)');
+  return a;
 };
 Parser.prototype.unary = function () {
   if (this.take('-')) return { k: 'un', op: 'neg', a: this.unary() };
@@ -146,20 +157,89 @@ Parser.prototype.primary = function () {
   fail('Did not expect ' + this.show() + ' here.');
 };
 function hasBox(boxes, name) { return !!boxes && Object.prototype.hasOwnProperty.call(boxes, name); }
-function noBox(boxes, name) {
-  fail('There is no function called ' + name + ' in this chart.');
+/* the chart's function a call means: the one spelled exactly so, else the only one that differs just in capitals. -> its name, or null */
+function boxNamed(boxes, name) {
+  if (hasBox(boxes, name)) return name;
+  var low = name.toLowerCase(), hits = boxes ? Object.keys(boxes).filter(function (k) { return k.toLowerCase() === low; }) : [];
+  return hits.length === 1 ? hits[0] : null;
 }
+function noBox(boxes, name) {
+  fail('There is no function called ' + name + ' in this chart, and it is not one of the built-in ones.');
+}
+
+/* ================= built-in functions =================
+   The ones Flowgorithm has, under the same names, so a chart brought in from
+   it runs. Names are read in any mix of capitals. A function of the chart's
+   own with the same name is used instead. n: how many values each takes.    */
+var rand = Math.random;
+function needNum(v, f) { if (typeof v !== 'number') fail(f + ' needs a number, but got ' + kindOf(v) + ' (' + show(v) + ').'); return v; }
+function needText(v, f) { if (typeof v !== 'string') fail(f + ' needs text, but got ' + kindOf(v) + ' (' + show(v) + ').'); return v; }
+function needWhole(v, f, what) { needNum(v, f); if (!Number.isInteger(v)) fail(f + ' needs a whole number for ' + what + ', but got ' + show(v) + '.'); return v; }
+function toNumber(v, f) {
+  if (typeof v === 'number') return v;
+  var t = needText(v, f).trim().replace(',', '.');
+  if (!/^[+-]?(\d+\.?\d*|\.\d+)$/.test(t)) fail(f + ' cannot read "' + v + '" as a number.');
+  return Number(t);
+}
+function maths(f, fn, ok, why) {
+  return { n: 1, fn: function (a) { needNum(a[0], f); if (ok && !ok(a[0])) fail(f + ' ' + why + ', but got ' + show(a[0]) + '.'); return finite(fn(a[0])); } };
+}
+var BUILTIN = {
+  abs: maths('Abs', Math.abs), sgn: maths('Sgn', function (x) { return x > 0 ? 1 : x < 0 ? -1 : 0; }),
+  int: maths('Int', function (x) { return Math.trunc(x) + 0; }),
+  sqrt: maths('Sqrt', Math.sqrt, function (x) { return x >= 0; }, 'needs a number that is not negative'),
+  sin: maths('Sin', Math.sin), cos: maths('Cos', Math.cos), tan: maths('Tan', Math.tan),
+  arcsin: maths('ArcSin', Math.asin, function (x) { return x >= -1 && x <= 1; }, 'needs a number from -1 to 1'),
+  arccos: maths('ArcCos', Math.acos, function (x) { return x >= -1 && x <= 1; }, 'needs a number from -1 to 1'),
+  arctan: maths('ArcTan', Math.atan),
+  ln: maths('Ln', Math.log, function (x) { return x > 0; }, 'needs a number above zero'),
+  log: maths('Log', Math.log, function (x) { return x > 0; }, 'needs a number above zero'),
+  log10: maths('Log10', Math.log10, function (x) { return x > 0; }, 'needs a number above zero'),
+  len: { n: 1, fn: function (a) { return needText(a[0], 'Len').length; } },
+  char: { n: 2, fn: function (a) {
+    var t = needText(a[0], 'Char'), i = needWhole(a[1], 'Char', 'the place');
+    if (i < 0 || i >= t.length) fail('Char: there is no place ' + i + ' in ' + show(t) + ' (places are counted from 0 to ' + (t.length - 1) + ').');
+    return t[i];
+  } },
+  tochar: { n: 1, fn: function (a) { var c = needWhole(a[0], 'ToChar', 'the code'); if (c < 0 || c > 0xffff) fail('ToChar: ' + c + ' is not the code of a character.'); return String.fromCharCode(c); } },
+  tocode: { n: 1, fn: function (a) { var t = needText(a[0], 'ToCode'); if (!t.length) fail('ToCode needs a character, but the text is empty.'); return t.charCodeAt(0); } },
+  tostring: { n: 1, fn: function (a) { return fmt(a[0]); } },
+  tointeger: { n: 1, fn: function (a) { return Math.trunc(toNumber(a[0], 'ToInteger')) + 0; } },
+  toreal: { n: 1, fn: function (a) { return toNumber(a[0], 'ToReal'); } },
+  tofixed: { n: 2, fn: function (a) {
+    var d = needWhole(a[1], 'ToFixed', 'the number of decimal places');
+    if (d < 0 || d > 20) fail('ToFixed gives 0 to 20 decimal places, but was asked for ' + d + '.');
+    return needNum(a[0], 'ToFixed').toFixed(d);
+  } },
+  random: { n: 1, fn: function (a) {
+    var n = needWhole(a[0], 'Random', 'how many values to pick from');
+    if (n < 1) fail('Random needs a whole number of 1 or more, but got ' + n + '.');
+    return Math.min(n - 1, Math.floor(rand() * n));
+  } }
+};
+var BUILTIN_NAME = { abs: 'Abs', sgn: 'Sgn', int: 'Int', sqrt: 'Sqrt', sin: 'Sin', cos: 'Cos', tan: 'Tan', arcsin: 'ArcSin', arccos: 'ArcCos', arctan: 'ArcTan', ln: 'Ln', log: 'Log', log10: 'Log10',
+  len: 'Len', char: 'Char', tochar: 'ToChar', tocode: 'ToCode', tostring: 'ToString', tointeger: 'ToInteger', toreal: 'ToReal', tofixed: 'ToFixed', random: 'Random' };
+function builtin(name) { var low = name.replace(/\u0130/g, 'I').replace(/\u0131/g, 'i').toLowerCase();      // a Turkish keyboard's dotted capital I and dotless i
+  return Object.prototype.hasOwnProperty.call(BUILTIN, low) ? low : null; }
 function values(n) { return n === 1 ? '1 value' : n + ' values'; }
 /* a call to a box: name( values ). this.top is true only for a call that is a whole Process line, where a box that gives nothing back is allowed */
 Parser.prototype.call = function (name) {
-  if (!hasBox(this.boxes, name)) noBox(this.boxes, name);
-  var sig = this.boxes[name], top = this.top, args = [];
+  var own = boxNamed(this.boxes, name), bi = own === null ? builtin(name) : null;
+  if (own === null && bi === null) noBox(this.boxes, name);
+  var top = this.top, args = [];
   this.top = false;
   this.i++;                                       // the (
   if (!this.take(')')) {
     do { args.push(this.expr()); } while (this.take(','));
     if (!this.take(')')) fail('A ( is missing its closing ).');
   }
+  if (bi !== null) {
+    if (args.length !== BUILTIN[bi].n) fail(BUILTIN_NAME[bi] + ' takes ' + values(BUILTIN[bi].n) + ', but this hands it ' + (args.length || 'none') + '.');
+    if (top) fail(BUILTIN_NAME[bi] + ' works out a value, so use it in a line that sets something, like  x ← ' + BUILTIN_NAME[bi] + '(…)');
+    return { k: 'fn', f: bi, args: args };
+  }
+  name = own;
+  var sig = this.boxes[name];
   if (sig.givens !== null && args.length !== sig.givens) fail(name + ' is given ' + values(sig.givens) + ', but this hands it ' + (args.length || 'none') + '.');
   if (!sig.result && !top) fail(name + ' gives nothing back, so it can only be used as a line of its own in a Process box.');
   return { k: 'call', name: name, box: sig.index, args: args };
@@ -180,7 +260,7 @@ function parseAssign(line, boxes) {
   var hint = 'A Process box sets a value, like  total ← total + 1';
   if (t0.t !== 'id') fail(hint);
   if (t1.t === 'op' && t1.v === '(') {            // a line that only calls a box: report(total)
-    if (!hasBox(boxes, t0.v)) noBox(boxes, t0.v);
+    if (boxNamed(boxes, t0.v) === null && builtin(t0.v) === null) noBox(boxes, t0.v);
     p.top = true;
     var c = p.primary();
     if (!p.atEnd()) fail('A Process line either sets a value or calls a function on its own.');
@@ -272,7 +352,7 @@ function kindOf(v) { return typeof v === 'number' ? 'a number' : typeof v === 's
 function fmtNum(n) { return Number.isInteger(n) ? String(n) : String(parseFloat(n.toPrecision(12))); }
 function fmt(v) { return typeof v === 'number' ? fmtNum(v) : String(v); }
 function show(v) { return typeof v === 'string' ? '"' + v + '"' : fmt(v); }
-var OP_NAME = { '+': '+', '-': '-', '*': '*', '/': '/', div: 'div', mod: 'mod', neg: '-' };
+var OP_NAME = { '+': '+', '-': '-', '*': '*', '/': '/', div: 'div', mod: 'mod', neg: '-', '^': '^' };
 
 function num(v, op) { if (typeof v !== 'number') fail(OP_NAME[op] + ' needs numbers, but got ' + kindOf(v) + ' (' + show(v) + ').'); return v; }
 function bool(v, op) { if (typeof v !== 'boolean') fail('"' + op + '" needs true/false values, but got ' + kindOf(v) + ' (' + show(v) + ').'); return v; }
@@ -284,8 +364,13 @@ function evalExpr(e, vars, call) {
   switch (e.k) {
     case 'val': return e.v;
     case 'var':
-      if (!(e.n in vars)) fail(e.n + ' has no value yet.');
+      if (!(e.n in vars)) {
+        if (e.n.toLowerCase() === 'pi' || e.n === 'π') return Math.PI;      // pi is there to use, unless the chart sets a pi of its own
+        fail(e.n + ' has no value yet.');
+      }
       return vars[e.n];
+    case 'fn':
+      return BUILTIN[e.f].fn(e.args.map(function (x) { return evalExpr(x, vars, call); }));
     case 'call':
       var given = e.args.map(function (x) { return evalExpr(x, vars, call); });
       if (!call) fail('A function cannot be called here.');
@@ -306,6 +391,12 @@ function evalExpr(e, vars, call) {
         case '&': return fmt(a) + fmt(b);      // "Total: " & 5 is the text Total: 5
         case '-': return finite(num(a, '-') - num(b, '-'));
         case '*': return finite(num(a, '*') * num(b, '*'));
+        case '^':
+          num(a, '^'); num(b, '^');
+          if (a === 0 && b < 0) fail('Cannot divide by zero.');
+          var pw = Math.pow(a, b);
+          if (isNaN(pw)) fail('A negative number cannot be raised to a power that is not whole (' + show(a) + ' ^ ' + show(b) + ').');
+          return finite(pw);
         case '/': case 'div': case 'mod':
           num(a, e.op); num(b, e.op);
           if (b === 0) fail('Cannot divide by zero.');
@@ -479,7 +570,8 @@ function launch(chart, opts, entry, given) {
         case 'output':
           F.ci = 0;
           var parts = nd.ast.map(function (e) { return fmt(evalExpr(e, F.vars, answer)); });
-          run.out.push(parts.join(' ')); go(0); break;
+          parts.join(' ').split(/\r\n|\r|\n/).forEach(function (l) { run.out.push(l); });      // a line break made with ToChar(13) or ToChar(10) starts a new line
+          go(0); break;
         case 'decision':
           var v = ev(nd.ast);
           if (typeof v !== 'boolean') fail('A Decision needs a yes/no question, but this gives ' + kindOf(v) + ' (' + show(v) + ').');
@@ -596,7 +688,7 @@ function toMermaid(chart) {
   return lines.join('\n') + '\n';
 }
 
-var FLOW = { toMermaid: toMermaid, startBox: startBox, runBoxTest: runBoxTest, DEPTH_LIMIT: DEPTH_LIMIT, STEP_LIMIT: STEP_LIMIT, PORTS: PORTS, parseNode: parseNode, compile: compile, check: check, start: start, finish: finish,
+var FLOW = { BUILTINS: Object.keys(BUILTIN_NAME).map(function (k) { return BUILTIN_NAME[k]; }), setRandom: function (fn) { rand = fn || Math.random; }, toMermaid: toMermaid, startBox: startBox, runBoxTest: runBoxTest, DEPTH_LIMIT: DEPTH_LIMIT, STEP_LIMIT: STEP_LIMIT, PORTS: PORTS, parseNode: parseNode, compile: compile, check: check, start: start, finish: finish,
   runTest: runTest, compareOutput: compareOutput, coerceInput: coerceInput, fmt: fmt, evalExpr: evalExpr };
 if (typeof module !== 'undefined' && module.exports) module.exports = FLOW; else root.FLOW = FLOW;
 })(typeof window !== 'undefined' ? window : this);

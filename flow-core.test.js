@@ -169,8 +169,7 @@ test('Output', function () {
   assert.strictEqual(good('output', 'print').length, 1);          // a variable called print
 });
 test('things that are not in the notation', function () {
-  assert.ok(/There is no function called sqrt/.test(bad('output', 'sqrt(x)')));
-  assert.ok(/power/.test(bad('output', '2 ** 3')));
+  assert.ok(/There is no function called substr in this chart, and it is not one of the built-in ones/.test(bad('output', 'substr(x)')));
   assert.ok(/closing quote/.test(bad('output', '"abc')));
   assert.ok(/not part of the notation/.test(bad('output', 'a @ b')));
   assert.ok(/start with a digit/.test(bad('output', '2x')));
@@ -498,8 +497,8 @@ test('boxes: checks on names, givens, results and calls', function () {
   var main = function (text) { return chain([N('start'), N('output', text), N('end')]); };
   one(withBoxes(main('square(1, 2)'), [SQUARE()]), /main parse: square is given 1 value, but this hands it 2\./);
   one(withBoxes(main('max2()'), [MAX2()]), /max2 is given 2 values, but this hands it none\./);
-  one(withBoxes(main('cube(2)'), [SQUARE()]), /There is no function called cube in this chart\./);
-  one(main('sqrt(2)'), /There is no function called sqrt in this chart\./);
+  one(withBoxes(main('cube(2)'), [SQUARE()]), /There is no function called cube in this chart, and/);
+  one(main('sqroot(2)'), /There is no function called sqroot in this chart, and it is not one of the built-in ones\./);
   one(withBoxes(main('1'), [box('2fast', [N('start'), N('end')])]), /box0 box-name: A function’s name is letters/);
   one(withBoxes(main('1'), [box('', [N('start'), N('end')])]), /box0 box-name: This function needs a name\./);
   one(withBoxes(main('1'), [box('mod', [N('start'), N('end')])]), /mod is a word of the notation/);
@@ -556,6 +555,73 @@ test('boxes: a loop inside a box, called in a loop', function () {
   var spin = box('spin', [N('start', ''), N('decision', '1 = 1'), N('end', '')], [{ from: 0, port: 0, to: 1 }, { from: 1, port: 0, to: 1 }, { from: 1, port: 1, to: 2 }]);
   var r = FLOW.finish(FLOW.start(withBoxes(chain([N('start'), N('process', 'spin()'), N('end')]), [spin]), { limit: 500 }));
   assert.ok(r.status === 'limit' || FLOW.check(withBoxes(chain([N('start'), N('process', 'spin()'), N('end')]), [spin])).length > 0);
+});
+
+/* ---- powers, built-in functions, names in other alphabets ---- */
+function outs(lines, inputs) {
+  var nodes = [N('start')].concat(lines.map(function (l) { return N('output', l); })).concat([N('end')]);
+  var r = FLOW.finish(FLOW.start(chain(nodes), { inputs: inputs || [] }));
+  return r.status === 'done' ? r.out : 'ERROR: ' + (r.error ? r.error.msg : r.status);
+}
+test('^ and ** raise to a power, above * and below a minus sign only with brackets', function () {
+  assert.deepStrictEqual(outs(['2 ^ 3', '2 ** 3', '1 + 3 ^ 2', '2 * 3 ^ 2', '2 ^ -1', '(-2) ^ 2', '-(2 ^ 2)', '9 ^ 0.5', '2 ↑ 4']), ['8', '8', '10', '18', '0.5', '4', '-4', '3', '16']);
+  assert.ok(/brackets round the part/.test(bad('output', '-2 ^ 2')));
+  assert.ok(/one power follows another/.test(bad('output', '2 ^ 3 ^ 2')));
+  assert.strictEqual(good('output', '1 - 2 ^ 2').length, 1);          // a minus between two values is a subtraction, not a sign
+  assert.ok(/needs numbers/.test(outs(['"a" ^ 2'])));
+  assert.ok(/divide by zero/.test(outs(['0 ^ -1'])));
+  assert.ok(/not whole/.test(outs(['(-8) ^ 0.5'])));
+  assert.ok(/too large/.test(outs(['10 ^ 400'])));
+});
+test('built-in functions: maths', function () {
+  assert.deepStrictEqual(outs(['Abs(-3)', 'sqrt(16)', 'SQRT(2) * Sqrt(2)', 'Sgn(-9) & Sgn(0) & Sgn(4)', 'Int(3.7) & " " & Int(-3.7)', 'Log10(1000)', 'Ln(1)', 'Log(1)', 'Sin(0) + Cos(0)', 'ArcTan(0)']),
+    ['3', '4', '2', '-101', '3 -3', '3', '0', '0', '1', '0']);
+  assert.ok(/Sqrt needs a number that is not negative, but got -1/.test(outs(['Sqrt(-1)'])));
+  assert.ok(/Ln needs a number above zero/.test(outs(['Ln(0)'])));
+  assert.ok(/Abs needs a number, but got text/.test(outs(['Abs("x")'])));
+  assert.ok(/Sqrt takes 1 value, but this hands it 2/.test(bad('output', 'sqrt(1, 2)')));
+  assert.ok(/Abs takes 1 value, but this hands it none/.test(bad('output', 'abs()')));
+});
+test('built-in functions: text and converting', function () {
+  assert.deepStrictEqual(outs(['Len("hello")', 'Char("hello", 1)', 'ToCode("A")', 'ToChar(66)', 'ToString(3.5) & "!"', 'ToInteger("42") + 1', 'ToInteger("7.9")', 'ToReal("2,5") * 2', 'ToFixed(3.14159, 2)', 'ToFixed(2, 3)', 'len("")']),
+    ['5', 'e', '65', 'B', '3.5!', '43', '7', '5', '3.14', '2.000', '0']);
+  assert.ok(/no place 5 in "hello" \(places are counted from 0 to 4\)/.test(outs(['Char("hello", 5)'])));
+  assert.ok(/ToInteger cannot read "abc" as a number/.test(outs(['ToInteger("abc")'])));
+  assert.ok(/Len needs text, but got a number/.test(outs(['Len(5)'])));
+  // a line break made from character codes starts a new output line, as it does in Flowgorithm
+  assert.deepStrictEqual(outs(['"a" & ToChar(13) & ToChar(10) & "b"', '"c" & ToChar(10) & "d"']), ['a', 'b', 'c', 'd']);
+});
+test('Random(n) picks a whole number from 0 to n - 1', function () {
+  var seq = [0, 0.5, 0.999999], k = 0;
+  FLOW.setRandom(function () { return seq[k++ % 3]; });
+  try { assert.deepStrictEqual(outs(['Random(6)', 'Random(6)', 'Random(6)', 'Random(1)']), ['0', '3', '5', '0']); }
+  finally { FLOW.setRandom(null); }
+  for (var i = 0; i < 200; i++) { var v = Number(outs(['random(3)'])[0]); assert.ok(v === 0 || v === 1 || v === 2); }
+  assert.ok(/Random needs a whole number of 1 or more/.test(outs(['Random(0)'])));
+});
+test('a built-in function cannot stand as a step of its own; the chart\u2019s own function of the same name wins', function () {
+  assert.ok(/Sqrt works out a value/.test(bad('process', 'sqrt(4)')));
+  var abs = box('abs', [N('start', 'x'), N('end', '"mine"')]);
+  assert.deepStrictEqual(FLOW.finish(FLOW.start(withBoxes(chain([N('start'), N('output', 'abs(-1)'), N('end')]), [abs]))).out, ['mine']);
+});
+test('a call finds the chart\u2019s function whatever its capitals, unless two differ only in capitals', function () {
+  var c = withBoxes(chain([N('start'), N('output', 'SQUARE(3) + Square(1)'), N('process', 'square(2)'), N('end')]), [SQUARE()]);
+  assert.deepStrictEqual(FLOW.check(c), []);
+  assert.deepStrictEqual(FLOW.finish(FLOW.start(c)).out, ['10']);
+  var two = withBoxes(chain([N('start'), N('output', 'F(1) & f(1) '), N('end')]), [box('f', [N('start', 'x'), N('end', '"low"')]), box('F', [N('start', 'x'), N('end', '"cap"')])]);
+  assert.deepStrictEqual(FLOW.finish(FLOW.start(two)).out, ['caplow']);
+  assert.ok(FLOW.check(withBoxes(chain([N('start'), N('output', 'f(1)'), N('end')]), [box('Fa', [N('start', 'x'), N('end', 'x')])])).length === 1);
+});
+test('pi is there to use, and a chart can still set its own', function () {
+  assert.deepStrictEqual(outs(['ToFixed(pi, 4)', 'ToFixed(Pi * 2, 2)', 'ToFixed(π, 2)']), ['3.1416', '6.28', '3.14']);
+  var c = chain([N('start'), N('process', 'pi ← 3'), N('output', 'pi'), N('end')]);
+  assert.deepStrictEqual(FLOW.finish(FLOW.start(c)).out, ['3']);
+});
+test('names may use letters of any alphabet; the extra operator signs read as their words', function () {
+  var c = chain([N('start'), N('process', 'sayı ← 4\nÜç ← 3'), N('output', 'sayı + Üç'), N('output', '¬ (1 > 2) ∧ (2 ≥ 2 ∨ 1 ≠ 1)'), N('end')]);
+  assert.deepStrictEqual(FLOW.check(c), []);
+  assert.deepStrictEqual(FLOW.finish(FLOW.start(c)).out, ['7', 'true']);
+  assert.ok(/start with a digit/.test(bad('output', '2ü')));
 });
 
 console.log(passed + ' passed, ' + failed + ' failed');

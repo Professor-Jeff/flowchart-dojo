@@ -104,6 +104,39 @@ Arithmetic
   says this in one line, since the C++ class will meet the difference.
 - + also joins two strings. Mixing a number and a string with + is a run
   error.
+- ^ raises to a power (** is accepted too). It is worked out before * and
+  /. Mathematics and Python read -2 ^ 2 as -4 and 2 ^ 3 ^ 2 as 512;
+  Flowgorithm reads them as 4 and 64. The notation takes neither side:
+  a power with a minus sign in front of it, and one power straight after
+  another, are refused with a message asking for brackets. 2 ^ -1 is fine.
+- pi can be used without being set (π too). A chart that sets its own pi
+  uses that instead.
+
+Built-in functions
+- The same names and meanings as Flowgorithm's, so that charts brought in
+  from it run. Capitals do not matter. A function of the chart's own with
+  the same name is used instead of the built-in one.
+  - Maths: Abs, Sqrt, Sgn, Int (drops the fraction), Sin, Cos, Tan,
+    ArcSin, ArcCos, ArcTan (radians), Ln and Log (natural), Log10.
+  - Text: Len(s), Char(s, i) with places counted from 0.
+  - Converting: ToInteger, ToReal (a comma or a full stop as the decimal
+    mark), ToString, ToFixed(x, places), ToChar(code), ToCode(c).
+  - Random(n): a whole number from 0 to n - 1. A chart that uses it gives
+    different output each run, so it cannot be checked by exact-output
+    tests; it is for stepping and running.
+- A built-in function works out a value, so it cannot be a Process line
+  on its own.
+- Each refuses the wrong kind or number of values with a message that
+  names the function (Sqrt of a negative, Char past the end of the text).
+- Not built yet from Flowgorithm's list: Size and EOF, which belong to
+  lists and files.
+- A call finds the chart's own function whatever capitals it is typed in
+  (as in Flowgorithm), unless two functions differ only in capitals, when
+  the exact spelling is needed. Variable names are still case-sensitive.
+- An Output whose text holds a line break (made with ToChar(13) or
+  ToChar(10), the Flowgorithm idiom) writes more than one line.
+- A name may use letters of any alphabet (sayı, größe), then digits and _.
+  The signs ¬ ∧ ∨ ↑ read as not, and, or, ^.
 
 Input nodes
 - One or more variable names, separated by commas. Each takes the next
@@ -567,13 +600,21 @@ OPENING A FLOWGORITHM FILE (as built)
 - Left out, and said so in a note above the canvas: Declare shapes
   (a variable here is created when first set), lists (arrays), an Output
   that does not end its line, and shapes the dojo has no equal for
-  (turtle graphics, breakpoints). An empty loop gets an empty Process.
+  (turtle graphics, files). Comments and breakpoints are dropped without
+  a note, since they do nothing when the chart runs. An empty loop gets
+  an empty Process.
 - Expressions are brought over as written. Flowgorithm's spellings
   (==, !=, <>, &&, ||, and, or, not, mod, %, & for joining text) are
-  all part of the notation. Anything that is not, such as its built-in
-  functions (Random, Len, ToString), power (^) or a[i], arrives as typed
-  and is caught by the ordinary checks. Flowgorithm ignores capitals in
-  variable names and the dojo does not.
+  all part of the notation, and so are power (^) and its built-in
+  functions (see Built-in functions). Anything that is not, such as
+  a[i], Size or EOF, arrives as typed and is caught by the ordinary
+  checks. A Call written without brackets (Greet) is given them
+  (Greet()). Flowgorithm ignores capitals in variable names and the dojo
+  does not.
+- Measured on 149 real .fprg files from public repositories (December
+  2026): all open, and 106 run as imported (it was 69 before powers and
+  built-in functions). Lists account for nearly all the rest. The files
+  are not kept in the repository. See flowgorithm-assessment.md.
 - The function called Main becomes the chart. Every other function
   becomes a function on its own tab: its parameters are the function's givens and
   its return variable is the function's result.
