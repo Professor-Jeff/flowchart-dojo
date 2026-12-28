@@ -373,6 +373,7 @@
           <tr><td><b>Functions</b></td><td><b>+ Function</b> adds a function on its own tab: a small chart with a name. Its Start lists what it is <i>given</i> (<code>a, b</code>; in textbooks, its <i>parameters</i>) and its End says its one <i>result</i> (<code>a + b</code>; its <i>return value</i>). Call it by name wherever a value goes: <code>m ← max2(x, y)</code>. A function that gives nothing back is called on a line of its own in a Process.</td></tr>
           <tr><td><b>Shape menu</b></td><td>Right-click a shape to change what kind it is, or to delete it and join the arrows round it. The same menu: the <b>More…</b> button, a long press on a touch screen, or the menu key.</td></tr>
           <tr><td><b>Selecting</b></td><td>Drag across the empty background to draw a rectangle round shapes and select them. ⌘A / Ctrl+A selects every shape; Shift-click adds a shape or takes it out. Selected shapes move, nudge and delete together.</td></tr>
+          <tr><td><b>Copy and paste</b></td><td>⌘C / Ctrl+C copies the selected shapes with the arrows between them, ⌘X / Ctrl+X cuts, ⌘D / Ctrl+D makes a copy beside them, and ⌘V / Ctrl+V pastes under the pointer. Paste with the pointer on an arrow (or with an arrow selected, or from the arrow's menu) and the copy is wired into that arrow when it has one way in and one way out; otherwise it is left loose for you to wire. The same commands are in the right-click menu. Copies can be carried between the main chart and a function. Start is never copied.</td></tr>
           <tr><td><b>View</b></td><td>Hold the space bar and drag to move the view around (or drag with the middle mouse button, or scroll). ⌘ / Ctrl with <code>+</code>, <code>-</code> or <code>0</code> zooms in, out or back to 100% (so does ⌘ / Ctrl with the scroll wheel, or a pinch on a trackpad). Shift+1 shows the whole chart, Shift+2 the selected shapes.</td></tr>
         </table>
       </details>
@@ -1214,6 +1215,8 @@ function openMenu(from, port, cx, cy) {
     var kind = it.icon || it.what;
     return kind === 'decision' && noDecision ? false : { label: it.label, note: it.note, icon: kind, run: function () { insertOnArrow(from, port, it.what); } };
   }).filter(function (x) { return x !== false; });
+  if (CLIP) items.push(null, { label: 'Paste here', note: clipChain(CLIP) ? 'Wires in the ' + (CLIP.nodes.length === 1 ? 'copied shape' : CLIP.nodes.length + ' copied shapes') : 'Beside the arrow: the copy has more than one way in or out',
+    run: function () { paste({ edge: { from: from, port: port }, cx: cx, cy: cy }); } });
   items.push(null, { label: 'Delete this arrow', run: deleteSelection });
   showMenu('Put in on this arrow', items, cx, cy);
 }
@@ -1225,7 +1228,11 @@ function openShapeMenu(id, cx, cy) {
   var picked = selIds(), items = [];
   if (picked.length > 1 && picked.indexOf(id) >= 0) {                  // one of several selected shapes: the menu is about all of them
     render();
-    showMenu(picked.length + ' shapes selected', [{ label: 'Delete these ' + picked.length + ' shapes', run: deleteSelection }], cx, cy);
+    showMenu(picked.length + ' shapes selected', [
+      { label: 'Copy', note: MODKEY + 'C. Their arrows to each other come too', run: function () { copySelection(); } },
+      { label: 'Cut', note: MODKEY + 'X', run: cutSelection },
+      { label: 'Duplicate', note: MODKEY + 'D. A copy beside them', run: duplicateSelection }, null,
+      { label: 'Delete these ' + picked.length + ' shapes', run: deleteSelection }], cx, cy);
     return;
   }
   sel = { type: 'node', id: id }; also = { of: null, ids: [] }; render();
@@ -1240,6 +1247,8 @@ function openShapeMenu(id, cx, cy) {
     items.push(null);
     if (canJoin(id)) items.push({ label: 'Delete and join the arrows', note: 'What led here will lead to the next shape', run: function () { deleteAndJoin(id); } });
   }
+  if (n.kind !== 'start') items.push(null, { label: 'Copy', note: MODKEY + 'C', run: function () { copySelection(); } }, { label: 'Cut', note: MODKEY + 'X', run: cutSelection },
+    { label: 'Duplicate', note: MODKEY + 'D. A copy beside it', run: duplicateSelection }, null);
   items.push({ label: 'Delete', note: n.kind === 'start' || n.kind === 'end' ? '' : 'Its arrows are removed with it', run: deleteSelection });
   showMenu(label(n), items, cx, cy);
 }
@@ -1306,7 +1315,13 @@ function insertOnArrow(from, port, what) {
 }
 function menuAt(target, cx, cy) {                  // -> true if a menu was opened for what is under the pointer
   var eg = target.closest ? target.closest('.edgehit') : null, ng = target.closest ? target.closest('g.node') : null;
-  if (readOnly || (!eg && !ng)) return false;
+  if (readOnly) return false;
+  if (!eg && !ng) {                               // the empty background: somewhere to paste
+    if (!CLIP || !target.closest || !target.closest('#canvas')) return false;
+    closeEditor(true);
+    showMenu('Here', [{ label: 'Paste', note: MODKEY + 'V. ' + (CLIP.nodes.length === 1 ? 'The copied shape' : 'The ' + CLIP.nodes.length + ' copied shapes'), run: function () { paste({ cx: cx, cy: cy }); } }], cx, cy);
+    return true;
+  }
   if (ng) openShapeMenu(Number(ng.getAttribute('data-node')), cx, cy);
   else { var k = eg.getAttribute('data-edge').split(':'); openMenu(Number(k[0]), Number(k[1]), cx, cy); }
   return true;
@@ -1346,6 +1361,131 @@ function deleteSelection() {
   else S.edges = S.edges.filter(function (e) { return !(e.from === sel.from && e.port === sel.port); });
   sel = null; commit();
 }
+/* ================= copy, cut, paste, duplicate =================
+   The page's own clipboard (not the computer's): the copied shapes, where they
+   sat relative to their top-left one, and the arrows that ran between them.
+   Start is never copied, since a chart has only one. It lasts until the page
+   is closed and goes with you from tab to tab, so shapes can be carried from
+   the main chart into a function and back.                                  */
+var CLIP = null, lastPtr = null;
+function say(text, bad) { $('status').textContent = text; $('status').className = bad ? 'bad' : ''; }
+function shapesWord(n) { return n + (n === 1 ? ' shape' : ' shapes'); }
+function clipFrom(ids) {
+  var ns = ids.map(byId).filter(function (n) { return n && n.kind !== 'start'; });
+  if (!ns.length) return null;
+  var x0 = Math.min.apply(null, ns.map(function (n) { return n.x; })), y0 = Math.min.apply(null, ns.map(function (n) { return n.y; }));
+  var at = {}; ns.forEach(function (n, i) { at[n.id] = i; });
+  return { tab: cur, x: x0, y: y0, times: 0,
+    nodes: ns.map(function (n) { return { kind: n.kind, text: n.text, dx: n.x - x0, dy: n.y - y0 }; }),
+    edges: S.edges.filter(function (e) { return at[e.from] !== undefined && at[e.to] !== undefined; }).map(function (e) { return { from: at[e.from], port: e.port, to: at[e.to] }; }) };
+}
+function copySelection(quiet) {
+  var ids = selIds();
+  if (!ids.length) return false;
+  var c = clipFrom(ids);
+  if (!c) { say('Start cannot be copied: a chart has only one.', true); return false; }
+  CLIP = c;
+  if (!quiet) say('Copied ' + shapesWord(c.nodes.length) + (c.nodes.length < ids.length ? ' (not Start: a chart has only one)' : '') + '. Paste with ' + MODKEY + 'V, or right-click an arrow to wire it in there.');
+  return true;
+}
+function cutSelection() {
+  if (!copySelection(true)) return;
+  var n = CLIP.nodes.length;
+  selIds().forEach(function (id) { var m = byId(id); if (m && m.kind !== 'start') removeNode(id); });
+  sel = null; also = { of: null, ids: [] }; commit();
+  say('Cut ' + shapesWord(n) + '. Paste with ' + MODKEY + 'V.');
+}
+/* why the clipboard cannot go into this chart, or '' when it can */
+function clipRefused(c) {
+  if (!c) return 'Nothing has been copied yet.';
+  if (noDecision && c.nodes.some(function (n) { return n.kind === 'decision'; })) return 'This assignment does not use the Decision shape, so that cannot be pasted here.';
+  if (S.nodes.length + c.nodes.length > LIMITS.nodes) return 'No room: a chart holds ' + LIMITS.nodes + ' shapes.';
+  if (totalNodes() + c.nodes.length > LIMITS.allNodes) return 'No room: a program holds ' + LIMITS.allNodes + ' shapes in all.';
+  return '';
+}
+/* put the clipboard's shapes down with their top-left one at x, y -> their new ids */
+function dropClip(c, x, y) {
+  x = clamp(Math.round(x), 3, MAXX - Math.max.apply(null, c.nodes.map(function (n) { return n.dx; })));
+  y = clamp(Math.round(y), 1, MAXY - Math.max.apply(null, c.nodes.map(function (n) { return n.dy; })));
+  var made = c.nodes.map(function (n) { return addNode(n.kind, x + n.dx, y + n.dy, n.text); });
+  c.edges.forEach(function (e) { setEdge(made[e.from].id, e.port, made[e.to].id); });
+  return made.map(function (n) { return n.id; });
+}
+/* Can the clipboard be wired into one arrow? Only when it has one way in and
+   one way out: a single shape, or a run of shapes with exactly one that
+   nothing in the run leads to and exactly one arrow left to draw.
+   -> { entry, exit, port } as places in c.nodes, or null.                    */
+function clipChain(c) {
+  if (c.nodes.length === 1) return PORTS[c.nodes[0].kind] ? { entry: 0, exit: 0, port: 0 } : null;      // a Decision's yes arrow carries on, as when one is put in from the menu
+  var led = {}, used = {}, entries = [], exits = [];
+  c.edges.forEach(function (e) { led[e.to] = true; used[e.from + ':' + e.port] = true; });
+  c.nodes.forEach(function (n, i) {
+    if (!led[i]) entries.push(i);
+    for (var port = 0; port < PORTS[n.kind]; port++) if (!used[i + ':' + port]) exits.push({ exit: i, port: port });
+  });
+  return entries.length === 1 && exits.length === 1 ? { entry: entries[0], exit: exits[0].exit, port: exits[0].port } : null;
+}
+function donePaste(ids, text) {
+  setSelIds(ids); commit(); reveal(ids[0]); svg.focus({ preventScroll: true });
+  say(text);
+}
+/* paste into the arrow from:port, making room below as putting a shape in does. -> false if it could not be wired in */
+function pasteOnArrow(from, port) {
+  var e = edgeOf(from, port), c = CLIP, ch = c && clipChain(c);
+  if (!e || !ch) return false;
+  var a = byId(e.from), b = byId(e.to), ROW = 6, en = c.nodes[ch.entry];
+  var tall = Math.max.apply(null, c.nodes.map(function (n) { return n.dy; })), x, y;
+  if (b.y > a.y) {
+    var short = ROW * 2 + tall - (b.y - a.y);
+    if (short > 0) { var floor = b.y; S.nodes.forEach(function (n) { if (n.y >= floor) n.y = clamp(n.y + short, 1, MAXY); }); }
+    x = (a.x === b.x ? a.x : b.x) - en.dx; y = a.x === b.x ? a.y + ROW : b.y - ROW - tall;
+  } else { x = Math.round((a.x + b.x) / 2) - en.dx; y = Math.round((a.y + b.y) / 2) - Math.round(tall / 2); }
+  var ids = dropClip(c, x, y), target = b.id;
+  setEdge(a.id, port, ids[ch.entry]); setEdge(ids[ch.exit], ch.port, target);
+  donePaste(ids, 'Pasted ' + shapesWord(ids.length) + ' into the arrow.');
+  return true;
+}
+function arrowUnder(p) {
+  var hit = p ? document.elementFromPoint(p.cx, p.cy) : null, eg = hit && hit.closest ? hit.closest('.edgehit') : null;
+  if (!eg) return null;
+  var k = eg.getAttribute('data-edge').split(':'); return { from: Number(k[0]), port: Number(k[1]) };
+}
+/* Paste. On an arrow (the one selected, the one under the pointer, or the one
+   whose menu was used) the copy is wired in when that is straightforward.
+   Otherwise it is left floating: under the pointer when the pointer is over
+   the canvas, else a little down and right of where it was copied from.     */
+function paste(where) {                                  // where: { edge: {from, port} } or { cx, cy } from a menu; nothing from the keyboard
+  if (readOnly) return;
+  closeEditor(true);
+  var why = clipRefused(CLIP);
+  if (why) { say(why, true); return; }
+  var c = CLIP, p = where && where.cx !== undefined ? where : !where && overCanvas ? lastPtr : null;
+  var edge = where && where.edge ? where.edge : !where && sel && sel.type === 'edge' ? { from: sel.from, port: sel.port } : arrowUnder(p);
+  if (edge && pasteOnArrow(edge.from, edge.port)) return;
+  var x, y;
+  if (p) {
+    var r = svg.getBoundingClientRect();
+    x = ((p.cx - r.left) / Z - PADX) / CELL - Math.max.apply(null, c.nodes.map(function (n) { return n.dx; })) / 2;
+    y = ((p.cy - r.top) / Z - PADY) / CELL - Math.max.apply(null, c.nodes.map(function (n) { return n.dy; })) / 2;
+  } else if (c.tab === cur) { c.times++; x = c.x + 2 * c.times; y = c.y + 2 * c.times; }
+  else { var f = freeSpot(); x = f.x; y = f.y; }
+  var ids = dropClip(c, x, y);
+  donePaste(ids, 'Pasted ' + shapesWord(ids.length) + (edge ? ' beside the arrow. ' + (ids.length > 1 ? 'They have' : 'It has') + ' more than one way in or out, so draw the arrows yourself.' : '. Drag ' + (ids.length > 1 ? 'them' : 'it') + ' into place and draw the arrows.'));
+}
+/* a copy of the selected shapes, a little down and right, without touching the clipboard */
+function duplicateSelection() {
+  if (readOnly) return;
+  closeEditor(true);
+  var c = clipFrom(selIds());
+  if (!c) { if (selIds().length) say('Start cannot be copied: a chart has only one.', true); return; }
+  var why = clipRefused(c);
+  if (why) { say(why, true); return; }
+  var ids = dropClip(c, c.x + 2, c.y + 2);
+  donePaste(ids, 'Made a copy of ' + shapesWord(ids.length) + '. Drag ' + (ids.length > 1 ? 'them' : 'it') + ' into place and draw the arrows.');
+}
+var MODKEY = /Mac|iPhone|iPad/.test(navigator.platform || '') ? '\u2318' : 'Ctrl+';
+scroller.addEventListener('pointermove', function (ev) { lastPtr = { cx: ev.clientX, cy: ev.clientY }; });
+
 document.addEventListener('keydown', function (ev) {
   var tag = (ev.target.tagName || '').toLowerCase();
   if (tag === 'textarea' || tag === 'input' || tag === 'select') return;
@@ -1362,6 +1502,15 @@ document.addEventListener('keydown', function (ev) {
   if (mod && (k === 'a' || k === 'A') && tag !== 'button') { ev.preventDefault(); closeEditor(true); setSelIds(S.nodes.map(function (m) { return m.id; })); svg.focus({ preventScroll: true }); render(); return; }
   if (mod && (k === 'z' || k === 'Z')) { ev.preventDefault(); if (ev.shiftKey) redo(); else undo(); return; }
   if (mod && (k === 'y' || k === 'Y')) { ev.preventDefault(); redo(); return; }
+  /* copy, cut, paste, duplicate: only while the canvas is in use. With the pointer over the canvas but the keyboard elsewhere,
+     words selected on the page are left for the browser to copy. */
+  if (mod && !ev.altKey && !ev.shiftKey && (document.activeElement === svg || overCanvas)) {
+    var lk = k.toLowerCase(), words = document.activeElement !== svg && !!String(window.getSelection ? window.getSelection() : '');
+    if (lk === 'c' && selIds().length && !words) { ev.preventDefault(); copySelection(); return; }
+    if (lk === 'x' && selIds().length && !words) { ev.preventDefault(); cutSelection(); return; }
+    if (lk === 'v' && CLIP) { ev.preventDefault(); paste(); return; }
+    if (lk === 'd' && selIds().length) { ev.preventDefault(); duplicateSelection(); return; }
+  }
   if (mod || ev.altKey || tag === 'button' && (k === 'Enter' || k === ' ')) return;
   if (k === 'ContextMenu' || (ev.shiftKey && k === 'F10')) { if (sel) { ev.preventDefault(); openMenuForSelection(); } return; }
   if (k === 'Delete' || k === 'Backspace') { if (sel) { ev.preventDefault(); deleteSelection(); } return; }

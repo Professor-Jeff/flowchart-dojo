@@ -460,6 +460,37 @@ COPY AS MERMAID (as built)
   Mermaid entity codes, and line breaks as <br/>.
 
 
+COPY, CUT, PASTE, DUPLICATE (built)
+-----------------------------------
+- Ctrl or Cmd with C copies the selected shapes, with their text and the
+  arrows that run between them. X cuts. D makes a copy two cells down
+  and right without touching the clipboard. V pastes. The same commands
+  are in the menu on a shape, on several selected shapes, on an arrow
+  ("Paste here") and on the empty background ("Paste").
+- The clipboard is the page's own, not the computer's: nothing is read
+  from or written to the system clipboard. It lasts until the page is
+  closed and goes from tab to tab, so shapes can be carried between the
+  main chart and a function.
+- Start is never copied (a chart has one). A copy that would pass the
+  shape limits, or put a Decision in a "No decisions" assignment, is
+  refused with a message.
+- Where a paste lands:
+  - On an arrow (the arrow selected, the arrow under the pointer, or the
+    arrow whose menu was used): the copy is WIRED IN when it has one way
+    in and one way out. That means a single shape (a Decision's yes
+    arrow carries on, as when one is put in from the menu), or a run of
+    shapes with exactly one that nothing in the run leads to and exactly
+    one arrow left undrawn. Shapes below move down to make room, as for
+    any shape put in on an arrow.
+  - On an arrow, but with more than one way in or out (or an End in it):
+    left floating beside the arrow, with a message saying why.
+  - Elsewhere: floating, centred under the pointer when the pointer is
+    over the canvas, else a little down and right of where it was copied.
+- Pasted shapes are selected, so they can be dragged into place at once.
+  One undo takes a paste or a cut back.
+- The keys work while the canvas has the keyboard or the pointer is over
+  it. Text being typed in a shape copies and pastes as text as usual.
+
 BUILD IN PLACE (as built)
 -------------------------
 - A second way to build, beside dragging shapes and drawing arrows:
