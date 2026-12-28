@@ -260,12 +260,13 @@
         <label class="chk"><input type="checkbox" id="aNd"> No decisions (hide the Decision shape from students)</label>
       </div>
       <div>
-        <label style="margin:0">Test cases <span class="meta" style="font-weight:400">One value per line. Students can see every test.</span></label>
+        <label style="margin:0">Test cases <span class="meta" style="font-weight:400">Optional. One value per line. Students can see every test.</span></label>
+        <p class="meta" id="aNone" style="margin:.3rem 0 .5rem">No tests. Students build, run and submit their chart, and you assess it yourself. Add a test only when the output can be checked exactly.</p>
         <ol id="aTests"></ol>
         <div class="row"><button id="aAdd">Add a test</button><button id="aFill" title="Run the chart on the canvas with each test's inputs and write what it outputs into Expected output">Fill expected output from my chart</button></div>
       </div>
     </div>
-    <p class="meta">The prompt and tests above are live on this page: draw a reference chart on the canvas below and press Run tests to confirm the tests are passable. The reference chart stays in this browser and is not put in the link.</p>
+    <p class="meta">The prompt and any tests above are live on this page: if you add tests, draw a reference chart on the canvas below and press Run tests to confirm they are passable. The reference chart stays in this browser and is not put in the link.</p>
     <div class="row"><button id="aMake" class="primary">Create assignment link</button><button id="aClear">Clear the form</button></div>
     <p id="aMsg" aria-live="polite"></p>
     <div id="aLinkArea" hidden>
@@ -1756,14 +1757,13 @@ function readForm() {
   var tests = Array.prototype.map.call($('aTests').children, function (li) {
     var ta = li.querySelectorAll('textarea');
     return { in: linesOf(ta[0].value, true), out: linesOf(ta[1].value, false) };
-  });
+  }).filter(function (t) { return t.in.length || t.out.length; });   // a row left wholly blank is not a test
   return { title: $('aTitle').value.replace(/\s+/g, ' ').trim(), text: $('aText').value.trim(), tests: tests, nd: $('aNd').checked };
 }
 function fillForm(f) {
   $('aTitle').value = f.title || ''; $('aText').value = f.text || ''; $('aNd').checked = !!f.nd;
   $('aTests').textContent = '';
   (f.tests || []).slice(0, LIMITS.tests).forEach(addTestRow);
-  if (!$('aTests').children.length) addTestRow({});
 }
 /* make the form's prompt the page's prompt */
 function applyForm() {
@@ -1774,6 +1774,7 @@ function applyForm() {
   noDecision = f.nd; testRes = null; resetRun();
   $('aCount').textContent = '(' + $('aText').value.length + ' of ' + LIMITS.prompt + ')';
   $('aAdd').disabled = $('aTests').children.length >= LIMITS.tests;
+  $('aNone').hidden = $('aTests').children.length > 0;
   showPrompt(); render();
 }
 function formChanged() {
@@ -1807,6 +1808,7 @@ function aSay(text, cls) { $('aMsg').textContent = text; $('aMsg').className = c
 /* run the canvas chart on each test's inputs and write down what it outputs */
 $('aFill').onclick = function () {
   closeEditor(true); clearTimeout(aTimer); applyForm();
+  if (!$('aTests').children.length) { aSay('There are no tests to fill. Add a test first, or leave the assignment without tests.', ''); return; }
   if (problems.length) { aSay('The chart on the canvas cannot run yet. Fix what is listed under Checks first.', 'bad'); return; }
   var c = toChart(), filled = 0, stuck = 0;
   Array.prototype.forEach.call($('aTests').children, function (li, i) {
@@ -1833,13 +1835,13 @@ $('aMake').onclick = function () {
     var link = location.origin + location.pathname + '#v=1&q=' + q + (f.nd ? '&nd=1' : '') + '&lock=1';
     $('aLink').value = link; $('aLinkArea').hidden = false; $('aCopyMsg').textContent = '';
     var notes = [link.length.toLocaleString() + ' characters.'];
-    if (!f.tests.length) notes.push('It has no tests, so students get no pass or fail.');
+    if (!f.tests.length) notes.push('It has no tests: students build, run and submit, and you assess each chart yourself.');
     else if (problems.length) notes.push('Not checked: the chart on the canvas cannot run.');
     else {
       var c = toChart(), n = f.tests.filter(function (t) { return FLOW.runTest(c, t, { noDecision: f.nd }).pass; }).length;
       notes.push(n === f.tests.length ? 'The chart on the canvas passes all ' + n + ' tests.' : 'Careful: the chart on the canvas passes only ' + n + ' of the ' + f.tests.length + ' tests.');
     }
-    aSay('Assignment link made. ' + notes.join(' '), /Careful|Not checked|no tests/.test(notes.join(' ')) ? 'bad' : 'ok');
+    aSay('Assignment link made. ' + notes.join(' '), /Careful|Not checked/.test(notes.join(' ')) ? 'bad' : 'ok');
   }, function (e) { aSay(e.message, 'bad'); });
 };
 $('aCopy').onclick = function () {

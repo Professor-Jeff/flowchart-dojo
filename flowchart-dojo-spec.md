@@ -195,6 +195,11 @@ Instructor-authored (the main path)
 - With the instructor key unlocked, an authoring panel takes a title, the
   prompt text and up to 8 test cases, and produces an ASSIGNMENT LINK to
   post in Canvas.
+- Tests are OPTIONAL. An assignment whose output cannot be checked
+  exactly (for example "print a greeting with your own name") is made
+  with no tests: students build, run and submit, and the instructor
+  assesses each submitted chart by eye. Such a link shows students no
+  Tests panel, and the instructor view has no Tests row.
 - The prompt and tests travel in the link. Adding an assignment never
   requires editing the page.
 - The author can build a reference chart in the same session to confirm
@@ -215,8 +220,10 @@ The authoring panel as built
 - "Fill expected output from my chart" runs the reference chart on each
   test's inputs and writes what it outputs into Expected output. A test
   the chart cannot finish gets a note saying why.
-- "Create assignment link" needs a title, a prompt, and expected output
-  for every test. It reports the link's length and whether the reference
+- The form starts with no tests and says that is fine. A test row left
+  wholly blank is ignored.
+- "Create assignment link" needs a title and a prompt, and expected
+  output for every test there is. It reports the link's length and whether the reference
   chart passes the tests.
 - "Load": paste an existing assignment link (or a submission made from
   one) to bring its title, prompt, tests and options back into the form.
