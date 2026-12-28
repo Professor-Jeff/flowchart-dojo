@@ -247,7 +247,7 @@
     <h2 id="pTitle"></h2>
     <p class="prompt" id="pText"></p>
   </div>
-  <p class="meta" id="howTo"><b>Drag</b> a shape onto the canvas (or click it), <b>double-click</b> a shape to type in it, and <b>drag from a dot</b> on a shape to another shape to draw an arrow. Then <b>Step</b> through it, and <b>Run tests</b>. New here? <a href="#demo=1&amp;b=evenodd" target="_blank" rel="noopener" id="demoLink">Watch a demo</a>.</p>
+  <p class="meta" id="howTo"><b>Drag</b> a shape onto the canvas (or click it), <b>double-click</b> a shape to type in it, and <b>drag from a dot</b> on a shape to another shape to draw an arrow. Then <b>Step</b> through it<span id="howTests">, and <b>Run tests</b></span>. New here? <a href="#demo=1&amp;b=evenodd" target="_blank" rel="noopener" id="demoLink">Watch a demo</a>.</p>
 </header>
 
 <div class="wrap">
@@ -1548,6 +1548,7 @@ function setPrompt() {
   }
 }
 function showPrompt() {
+  $('howTests').hidden = !(PROMPT && PROMPT.tests.length);        // no tests, so nothing to run
   if (authoring) {
     $('pTitle').className = ''; $('pTitle').textContent = (PROMPT.title || '(no title yet)') + ' \u2014 preview';
     $('pText').textContent = PROMPT.text || '(no prompt text yet)';
