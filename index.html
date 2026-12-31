@@ -396,7 +396,7 @@
           <tr><td><b>Functions</b></td><td><b>+ Function</b> adds a function on its own tab: a small chart with a name. Its Start lists what it is <i>given</i> (<code>a, b</code>; in textbooks, its <i>parameters</i>) and it finishes at a <b>Return</b>, which says the one value it hands back (<code>a + b</code>). A function can have several Returns, one for each way out. Call it by name wherever a value goes: <code>m ← max2(x, y)</code>. A function whose Return is empty returns nothing, and is called on a line of its own in a Process.</td></tr>
           <tr><td><b>Tests of a function</b></td><td>A test can check one function by itself. It shows a call, such as <code>largest([3, 9, 2])</code>, and the value the function should return. To pass it, your chart needs a function with exactly that name that returns that value. For a function whose job is to change a list it is handed, the test shows <b>list after</b>: what that list should hold once the function has finished. <b>Step through</b> on such a test walks through the function alone, starting with the values the test hands it.</td></tr>
           <tr><td><b>Shape menu</b></td><td>Right-click a shape to change what kind it is, or to delete it and join the arrows round it. The same menu: the <b>More…</b> button, a long press on a touch screen, or the menu key.</td></tr>
-          <tr><td><b>Moving a step</b></td><td>To take a shape out of where it is wired, hold <b>Shift</b> and drag it: the flow closes up behind it and the shape comes away with no arrows. Let it go on an arrow and it is wired in there; let it go anywhere else and it waits, unwired. Any shape with no arrows is wired in the same way when you drop it on an arrow (the arrow turns dashed to show it). Without Shift, a drag moves a shape and its arrows stretch to follow. Also in the shape menu: <b>Pull out of the flow</b>. A Decision has two ways out, so cut and paste that instead.</td></tr>
+          <tr><td><b>Moving a step</b></td><td>To take a shape out of where it is wired, hold <b>Shift</b> and drag it: the flow closes up behind it and the shape comes away with no arrows. Let it go on an arrow and it is wired in there; let it go anywhere else and it waits, unwired. Any shape with no arrows is wired in the same way when you drop it on an arrow, and so is a new shape dragged from the palette (the arrow turns dashed to show it). The shape lines up with the arrow, and the shapes below move down if it needs the room. Without Shift, a drag moves a shape and its arrows stretch to follow. Also in the shape menu: <b>Pull out of the flow</b>. A Decision has two ways out, so cut and paste that instead.</td></tr>
           <tr><td><b>Selecting</b></td><td>Drag across the empty background to draw a rectangle round shapes and select them. ⌘A / Ctrl+A selects every shape; Shift-click adds a shape or takes it out. Selected shapes move, nudge and delete together.</td></tr>
           <tr><td><b>Copy and paste</b></td><td>⌘C / Ctrl+C copies the selected shapes with the arrows between them, ⌘X / Ctrl+X cuts, ⌘D / Ctrl+D makes a copy beside them, and ⌘V / Ctrl+V pastes under the pointer. Paste with the pointer on an arrow (or with an arrow selected, or from the arrow's menu) and the copy is wired into that arrow when it has one way in and one way out; otherwise it is left loose for you to wire. The same commands are in the right-click menu. Copies can be carried between the main chart and a function. Start is never copied.</td></tr>
           <tr><td><b>View</b></td><td>Hold the space bar and drag to move the view around (or drag with the middle mouse button, or scroll). ⌘ / Ctrl with <code>+</code>, <code>-</code> or <code>0</code> zooms in, out or back to 100% (so does ⌘ / Ctrl with the scroll wheel, or a pinch on a trackpad). Shift+1 shows the whole chart, Shift+2 the selected shapes.</td></tr>
@@ -1226,10 +1226,7 @@ svg.addEventListener('pointermove', function (ev) {
     if (first) render();
     if (nudge(drag.from, Math.round((p.x - drag.sx) / CELL), Math.round((p.y - drag.sy) / CELL))) render();
     /* a lone shape with no arrows shows which arrow it would be wired into if let go here */
-    var mark = svg.querySelector('.edge.dropOn'); if (mark) mark.classList.remove('dropOn');
-    var onto = drag.from.length === 1 && canDropIn(drag.id) ? arrowAt(ev.clientX, ev.clientY) : null;
-    var hl = onto ? svg.querySelector('.edgehit[data-edge="' + onto.from + ':' + onto.port + '"]') : null;
-    if (hl && hl.previousSibling) hl.previousSibling.classList.add('dropOn');
+    markArrow(drag.from.length === 1 && canDropIn(drag.id) ? arrowAt(ev.clientX, ev.clientY) : null);
   } else {
     drag.x = p.x; drag.y = p.y;
     var over = nodeUnder(ev), o = over === null ? null : byId(over);
@@ -1461,11 +1458,28 @@ function arrowAt(cx, cy) {
   }
   return null;
 }
-function dropIn(id, at) {                    // a Decision's yes arrow carries on, as when one is pasted on an arrow
-  var e = edgeOf(at.from, at.port);
-  if (!e || e.to === id || at.from === id) return false;
-  var to = e.to; setEdge(at.from, at.port, id); setEdge(id, 0, to);
+/* Wire a shape into an arrow, as paste does: on an arrow that runs downward
+   the shape takes its place in line (in the column when the two ends share
+   one), and when there is not a full row for it everything from the arrow's
+   far end down moves lower to make room. A Decision's yes arrow carries on. */
+function dropIn(id, at) {
+  var e = edgeOf(at.from, at.port), n = byId(id);
+  if (!e || !n || e.to === id || at.from === id) return false;
+  var a = byId(e.from), b = byId(e.to), ROW = 6;
+  if (b.y > a.y) {
+    var short = ROW * 2 - (b.y - a.y);
+    if (short > 0) { var floor = b.y; S.nodes.forEach(function (m) { if (m.id !== id && m.y >= floor) m.y = clamp(m.y + short, 1, MAXY); }); }
+    n.x = a.x === b.x ? a.x : b.x;
+    n.y = clamp(Math.round(n.y), a.y + ROW, Math.max(a.y + ROW, b.y - ROW));
+  }
+  setEdge(at.from, at.port, id); setEdge(id, 0, b.id);
   return true;
+}
+/* draw dashed the arrow a shape would be wired into if it were let go now (or none) */
+function markArrow(at) {
+  var mark = svg.querySelector('.edge.dropOn'); if (mark) mark.classList.remove('dropOn');
+  var hl = at ? svg.querySelector('.edgehit[data-edge="' + at.from + ':' + at.port + '"]') : null;
+  if (hl && hl.previousSibling) hl.previousSibling.classList.add('dropOn');
 }
 /* a shape with one way out can be lifted out of the chain, as long as something leads to it and the join would not make an arrow from a shape to itself */
 function canJoin(id) {
@@ -1743,14 +1757,15 @@ function freeSpot() {
   for (var tries = 0; clash() && tries < 80; tries++) y += 2;
   return { x: x, y: y };
 }
-function place(kind, x, y) {
+function place(kind, x, y, at) {            // at: an arrow to wire the new shape into
   if (readOnly || (kind === 'decision' && noDecision)) return;
   if (S.nodes.length >= LIMITS.nodes || totalNodes() >= LIMITS.allNodes) return;
   if (kind === 'start' && S.nodes.some(function (n) { return n.kind === 'start'; })) return;
   closeEditor(true);
-  var n = addNode(kind, x, y);
+  var n = addNode(kind, x, y), wired = !!at && kind !== 'start' && PORTS[kind] > 0 && dropIn(n.id, at);
   sel = { type: 'node', id: n.id };
   commit();
+  if (wired) say('Wired into the arrow.');
   var top = (n.y * CELL + PADY) * Z - 80, bottom = (n.y * CELL + PADY) * Z + 120;
   if (top < scroller.scrollTop) scroller.scrollTop = Math.max(0, top); else if (bottom > scroller.scrollTop + scroller.clientHeight) scroller.scrollTop = bottom - scroller.clientHeight;
   if (kind !== 'start' && kind !== 'end') openEditor(n.id);
@@ -1769,15 +1784,16 @@ KINDS.forEach(function (kind) {
   b.addEventListener('pointermove', function (ev) {
     if (!from) return;
     if (!ghost && Math.abs(ev.clientX - from.x) + Math.abs(ev.clientY - from.y) > 8) { ghost = document.createElement('div'); ghost.id = 'ghost'; ghost.textContent = nameOf(kind); document.body.appendChild(ghost); }
-    if (ghost) { ghost.style.left = ev.clientX + 'px'; ghost.style.top = ev.clientY + 'px'; }
+    if (ghost) { ghost.style.left = ev.clientX + 'px'; ghost.style.top = ev.clientY + 'px'; markArrow(kind !== 'start' && PORTS[kind] > 0 ? arrowAt(ev.clientX, ev.clientY) : null); }
   });
   function finish(ev, drop) {
     if (!from) return;
     var dragged = !!ghost; from = null;
     if (ghost) { ghost.remove(); ghost = null; }
+    markArrow(null);
     if (!dragged || !drop) return dragged;
     var r = scroller.getBoundingClientRect();
-    if (ev.clientX >= r.left && ev.clientX <= r.right && ev.clientY >= r.top && ev.clientY <= r.bottom) { var p = pt(ev); place(kind, p.x / CELL, p.y / CELL); }
+    if (ev.clientX >= r.left && ev.clientX <= r.right && ev.clientY >= r.top && ev.clientY <= r.bottom) { var p = pt(ev); place(kind, p.x / CELL, p.y / CELL, arrowAt(ev.clientX, ev.clientY)); }
     return true;
   }
   var wasDrag = false;

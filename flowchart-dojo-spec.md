@@ -897,6 +897,15 @@ MOVING A STEP: PULL OUT, AND DROP ON AN ARROW (built December 2026)
   dashed. This is how a pulled-out shape goes back in elsewhere, and it
   works for any unwired shape. A shape that has arrows is never rewired
   by being dragged; End has no way out and is never wired in.
+- A NEW SHAPE dragged from the palette and let go on an arrow is wired
+  in the same way, with the same dashed arrow while it is over one. (A
+  click on the palette still adds the shape unwired.)
+- MAKING ROOM. Wiring in follows paste-on-an-arrow: on an arrow that runs
+  downward the shape lines up with it (in the column when both ends share
+  one, else above the far end), and when the arrow is shorter than two
+  rows everything from the arrow's far end down moves lower to make room.
+  On a long arrow the shape keeps the height it was let go at. An arrow
+  that runs sideways or back up leaves the shape where it was dropped.
 - Shift-click without dragging still adds a shape to the selection or
   takes it out. Escape during the drag puts everything back. One undo
   step covers the whole drag.
