@@ -363,7 +363,7 @@
       <div id="submitBox" hidden>
         <h3>Submit your chart</h3>
         <label for="nameInput">Your name, as it appears in Canvas</label>
-        <input type="text" id="nameInput" autocomplete="name" maxlength="60">
+        <input type="text" id="nameInput" autocomplete="off" maxlength="60">
         <p class="meta">🔒 Your name stays in this browser. This page never sends it to or stores it on any server; it appears only in the submission link, which you choose to paste into Canvas.</p>
         <p id="submitWarn"></p>
         <button id="makeLinkBtn" class="primary">Create my submission link</button>
@@ -434,7 +434,7 @@
     </aside>
   </div>
 </div>
-<footer>Your chart is saved in this browser only. Nothing is sent anywhere.<span id="clearWrap"> · <a href="#" id="clearLink">Clear my saved work</a></span> · <a href="#" id="keyLink">instructor</a> <span id="keyBox" hidden><input type="password" id="keyInput" placeholder="instructor key" aria-label="Instructor key"> <button id="keyGo">Unlock</button> <span id="keyMsg"></span></span></footer>
+<footer>Your chart is saved in this browser only; your name is never saved. Nothing is sent anywhere.<span id="clearWrap"> · <a href="#" id="clearLink">Clear my saved work</a></span> · <a href="#" id="keyLink">instructor</a> <span id="keyBox" hidden><input type="password" id="keyInput" placeholder="instructor key" aria-label="Instructor key"> <button id="keyGo">Unlock</button> <span id="keyMsg"></span></span></footer>
 
 <script src="dojo-core.js?v=1"></script>
 <script src="flow-core.js?v=15"></script>
@@ -465,6 +465,7 @@ function readHash() {
   return out;
 }
 var Q = readHash(), PROMPT = null, linkBad = false;
+try { localStorage.removeItem('flow_name'); } catch (e) {}   // the name is never kept; this clears one saved by an earlier version of the page
 var authoring = false;                  // true while the instructor's assignment form is open
 var readOnly = false;                   // true when the link is a submitted chart, opened to look at
 var workKey = 'flow_work|draft';       // where this prompt's chart is kept in the browser
@@ -1944,7 +1945,6 @@ $('submitBtn').onclick = function () {
   closeEditor(true);
   $('submitBox').hidden = !$('submitBox').hidden;
   if ($('submitBox').hidden) return;
-  if (!$('nameInput').value && !fresh) { try { $('nameInput').value = localStorage.getItem('flow_name') || ''; } catch (e) {} }
   submitNotes(); $('nameInput').focus(); $('submitBox').scrollIntoView({ behavior: 'smooth', block: 'nearest' });
 };
 $('makeLinkBtn').onclick = function () {
@@ -1952,7 +1952,6 @@ $('makeLinkBtn').onclick = function () {
   var name = $('nameInput').value.replace(/\s+/g, ' ').trim();
   $('nameInput').classList.toggle('need', !name);
   if (!name) { $('nameInput').focus(); return; }
-  if (!fresh) { try { localStorage.setItem('flow_name', name); } catch (e) {} }   // a shared computer keeps no name
   var shot = docSig();
   FLOWPACK.packChart(toChart()).then(function (a) {
     var q = { v: '1', b: Q.b, s: Q.s, q: Q.q, nd: Q.nd, cx: Q.cx, fr: Q.fr, lock: Q.lock, t0: t0, name: name, p: '1', at: Date.now().toString(36), ed: String(META.e), bk: META.k > BULK || META.s ? String(META.k) : undefined, sr: META.s || undefined, a: a };
@@ -1977,7 +1976,7 @@ $('copyBtn').onclick = function () {
 $('openLinkBtn').onclick = function () { window.open($('submitLink').value, '_blank', 'noopener'); };
 $('clearLink').onclick = function (ev) {
   ev.preventDefault();
-  if (!confirm('Remove every chart and the name saved by this page in this browser? This cannot be undone.')) return;
+  if (!confirm('Remove every chart saved by this page in this browser? This cannot be undone.')) return;
   try { [localStorage, sessionStorage].forEach(function (st) { Object.keys(st).forEach(function (k) { if (k.indexOf('flow_') === 0) st.removeItem(k); }); }); } catch (e) {}
   readOnly = true;      // so nothing is saved again on the way out
   location.reload();

@@ -511,7 +511,6 @@ not collide with fields dojo-core.js already gives meaning to):
       reload keeps them; closing the tab, or opening the link in another
       tab or after another student, starts from an empty canvas;
     - nothing saved earlier in that browser is read;
-    - the name typed at Submit is neither remembered nor filled in;
     - a line under the prompt tells the student the chart is kept only
       while the tab is open;
     - the instructor view of the submission has a row saying so.
@@ -534,9 +533,12 @@ As built
   seal from another dojo cannot be reused here.
 - t0 is kept per prompt in the browser's local storage, set the first
   time that prompt is opened there.
-- The name is remembered in the browser to prefill the function next time.
-  "Clear my saved work" in the footer removes every saved chart, the
-  times and the name.
+- The name is NOT kept in the browser (decided December 2026): it is typed
+  at each Submit and exists only in the submission link. The name box has
+  the browser's own autofill turned off, and a name saved by an earlier
+  version of the page is removed on load.
+- "Clear my saved work" in the footer removes every saved chart and the
+  times.
 - A link shown in the submit function is hidden again as soon as the chart
   changes, so a stale link is not copied by mistake.
 - A submission can be made with no prompt (free drawing); it then has no
@@ -620,8 +622,9 @@ PRIVACY (FERPA)
 - Static page. No server-side code, no accounts, no analytics, no cookies.
 - Nothing is loaded from a third party. Every script and font is served
   from the same site.
-- The student's name and work exist in two places only: the browser's
-  local storage on the device they used, and the link they submit.
+- The student's name exists in one place only: the link they submit. The
+  browser keeps the chart (and when it was first opened, and how it was
+  built), never the name, so nothing kept there identifies anyone.
 - Because all of it sits after the # in the link, the web host never
   receives a name or an answer.
 - The only copy held by the institution is the link in Canvas.
