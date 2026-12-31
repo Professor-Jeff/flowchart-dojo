@@ -189,6 +189,8 @@ test('a prompt carries tests of one function alongside tests of the whole chart'
     { in: ['3', '4'], out: ['7'] },
     { fn: 'largest', given: ['[3, 9, 2]', '5'], result: '9' },
     { fn: 'greet', given: [], result: '"hi there"' },
+    { fn: 'fillWith', given: ['[1, 2]', '0'], result: '', after: '[0, 0]' },
+    { fn: 'both', given: ['[1]'], result: '2', after: '[1, 7]' },
     { in: [], out: [] }] };
   assert.deepStrictEqual(await PACK.unpackPrompt(await PACK.packPrompt(p)), p);
   assert.ok(/name is longer than 30/.test(await rejects(PACK.packPrompt({ title: 't', text: 'p', tests: [{ fn: 'x'.repeat(31), given: [], result: '1' }] }), 'long name')));

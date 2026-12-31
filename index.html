@@ -387,7 +387,7 @@
           <tr><td><b>Keys</b></td><td>Delete removes the selection, Enter edits, arrow keys nudge a shape, ⌘Z / Ctrl+Z undoes.</td></tr>
           <tr><td><b>Build in place</b></td><td>Right-click an arrow (or double-click it) to put a shape on it, already wired in. <b>If</b> and <b>Loop</b> put in the whole pattern.</td></tr>
           <tr><td><b>Functions</b></td><td><b>+ Function</b> adds a function on its own tab: a small chart with a name. Its Start lists what it is <i>given</i> (<code>a, b</code>; in textbooks, its <i>parameters</i>) and it finishes at a <b>Return</b>, which says the one value it hands back (<code>a + b</code>). A function can have several Returns, one for each way out. Call it by name wherever a value goes: <code>m ← max2(x, y)</code>. A function whose Return is empty returns nothing, and is called on a line of its own in a Process.</td></tr>
-          <tr><td><b>Tests of a function</b></td><td>A test can check one function by itself. It shows a call, such as <code>largest([3, 9, 2])</code>, and the value the function should return. To pass it, your chart needs a function with exactly that name that returns that value. <b>Step through</b> on such a test walks through the function alone, starting with the values the test hands it.</td></tr>
+          <tr><td><b>Tests of a function</b></td><td>A test can check one function by itself. It shows a call, such as <code>largest([3, 9, 2])</code>, and the value the function should return. To pass it, your chart needs a function with exactly that name that returns that value. For a function whose job is to change a list it is handed, the test shows <b>list after</b>: what that list should hold once the function has finished. <b>Step through</b> on such a test walks through the function alone, starting with the values the test hands it.</td></tr>
           <tr><td><b>Shape menu</b></td><td>Right-click a shape to change what kind it is, or to delete it and join the arrows round it. The same menu: the <b>More…</b> button, a long press on a touch screen, or the menu key.</td></tr>
           <tr><td><b>Selecting</b></td><td>Drag across the empty background to draw a rectangle round shapes and select them. ⌘A / Ctrl+A selects every shape; Shift-click adds a shape or takes it out. Selected shapes move, nudge and delete together.</td></tr>
           <tr><td><b>Copy and paste</b></td><td>⌘C / Ctrl+C copies the selected shapes with the arrows between them, ⌘X / Ctrl+X cuts, ⌘D / Ctrl+D makes a copy beside them, and ⌘V / Ctrl+V pastes under the pointer. Paste with the pointer on an arrow (or with an arrow selected, or from the arrow's menu) and the copy is wired into that arrow when it has one way in and one way out; otherwise it is left loose for you to wire. The same commands are in the right-click menu. Copies can be carried between the main chart and a function. Start is never copied.</td></tr>
@@ -432,8 +432,8 @@
 <footer>Your chart is saved in this browser only. Nothing is sent anywhere.<span id="clearWrap"> · <a href="#" id="clearLink">Clear my saved work</a></span> · <a href="#" id="keyLink">instructor</a> <span id="keyBox" hidden><input type="password" id="keyInput" placeholder="instructor key" aria-label="Instructor key"> <button id="keyGo">Unlock</button> <span id="keyMsg"></span></span></footer>
 
 <script src="dojo-core.js?v=1"></script>
-<script src="flow-core.js?v=14"></script>
-<script src="flow-pack.js?v=4"></script>
+<script src="flow-core.js?v=15"></script>
+<script src="flow-pack.js?v=5"></script>
 <script src="flow-bank.js?v=2"></script>
 <script src="flow-demo.js?v=5"></script>
 <script src="flow-fprg.js?v=5"></script>
@@ -994,6 +994,8 @@ function why(r, t) {
   if (r.why === 'blocked') return r.problems && r.problems.length && r.problems[0].code === 'no-box' ? 'There is no function called ' + t.fn + ' yet. Add it with + Function, and give it exactly that name.' : r.problems && r.problems.length && r.problems[0].code === 'givens' ? r.problems[0].msg.replace('the test hands it', 'this test hands it') : 'The chart cannot run yet.';
   if (r.fn && r.why === 'no-result') return t.fn + ' returned nothing. Its Return must say the value to hand back.';
   if (r.fn && r.why === 'mismatch') return t.fn + ' returned a different value.';
+  if (r.fn && r.why === 'after') return t.fn + ' left the list it was handed different from what was expected.';
+  if (r.fn && r.why === 'no-list') return 'This test expects a list to be changed, but hands ' + t.fn + ' no list.';
   if (r.why === 'error') return 'Stopped at ' + runLabel(r.error.box, r.error.node) + ': ' + r.error.msg;
   if (r.why === 'limit') return 'Ran ' + r.steps.toLocaleString() + ' steps without reaching End. It may loop forever.';
   if (r.line >= r.got.length) return r.got.length ? 'Your chart stopped writing after ' + r.got.length + (r.got.length === 1 ? ' line.' : ' lines.') : 'Your chart wrote nothing.';
@@ -1023,10 +1025,13 @@ function renderTests(blocked) {
     b.onclick = function () { closeEditor(true); resetRun(); if (startRun(i)) afterStep(); else render(); };
     var dl = add(li, 'dl', undefined, 'mono');
     if (FLOW.isFnTest(t)) {                       // a test of one function: the call, what it should return, what it returned
+      var hasRes = t.result !== undefined && t.result !== '', hasAfter = t.after !== undefined && t.after !== '';
       add(dl, 'dt', 'call'); add(dl, 'dd', FLOW.callText(t, cpp));
-      add(dl, 'dt', 'expect'); add(dl, 'dd', FLOW.show(FLOW.readValue(t.result, cpp)));
+      if (hasRes) { add(dl, 'dt', 'returns'); add(dl, 'dd', FLOW.show(FLOW.readValue(t.result, cpp))); }
+      if (r && !r.pass && r.why === 'mismatch') { add(dl, 'dt', 'yours'); add(add(dl, 'dd'), 'mark', r.gotText); }
+      if (hasAfter) { add(dl, 'dt', 'list after'); add(dl, 'dd', FLOW.show(FLOW.readValue(t.after, cpp))); }
+      if (r && !r.pass && r.why === 'after') { add(dl, 'dt', 'yours'); add(add(dl, 'dd'), 'mark', r.afterText); }
       if (r && !r.pass) {
-        if (r.why === 'mismatch') { add(dl, 'dt', 'yours'); add(add(dl, 'dd'), 'mark', r.gotText); }
         add(li, 'div', why(r, t), 'why');
       }
       list.appendChild(li);
@@ -2061,7 +2066,8 @@ function addTestRow(t) {
     function field(parent, caption, el, cls, value) { var sp = document.createElement('span'); sp.textContent = caption; el.className = cls + ' mono'; el.spellcheck = false; el.value = value; parent.appendChild(sp); parent.appendChild(el); return el; }
     var nm = field(left, 'Function to test (its exact name)', document.createElement('input'), 'fnName', t.fn); nm.type = 'text'; nm.maxLength = LIMITS.boxName; nm.autocomplete = 'off';
     var gv = field(left, 'Given values, one per line (a list as [3, 1, 2])', document.createElement('textarea'), 'fnGiven', (t.given || []).join('\n')); gv.rows = 2;
-    var rs = field(right, 'Should return', document.createElement('input'), 'fnResult', t.result === undefined ? '' : t.result); rs.type = 'text'; rs.autocomplete = 'off';
+    var rs = field(right, 'Should return (leave empty if it returns nothing)', document.createElement('input'), 'fnResult', t.result === undefined ? '' : t.result); rs.type = 'text'; rs.autocomplete = 'off';
+    var af = field(right, 'The list it was handed should end up as (optional)', document.createElement('input'), 'fnAfter', t.after === undefined ? '' : t.after); af.type = 'text'; af.autocomplete = 'off';
     pair.appendChild(left); pair.appendChild(right);
     var rmf = document.createElement('button'); rmf.textContent = 'Remove'; rmf.style.marginTop = '1.2rem';
     rmf.onclick = function () { li.remove(); formChanged(); };
@@ -2090,10 +2096,10 @@ function linesOf(text, dropBlank) {
 }
 function readForm() {
   var tests = Array.prototype.map.call($('aTests').children, function (li) {
-    if (li.dataset.kind === 'fn') return { fn: li.querySelector('.fnName').value.trim(), given: linesOf(li.querySelector('.fnGiven').value, true), result: li.querySelector('.fnResult').value.trim() };
+    if (li.dataset.kind === 'fn') { var ft = { fn: li.querySelector('.fnName').value.trim(), given: linesOf(li.querySelector('.fnGiven').value, true), result: li.querySelector('.fnResult').value.trim() }, aft = li.querySelector('.fnAfter').value.trim(); if (aft) ft.after = aft; return ft; }
     var ta = li.querySelectorAll('textarea');
     return { in: linesOf(ta[0].value, true), out: linesOf(ta[1].value, false) };
-  }).filter(function (t) { return typeof t.fn === 'string' ? t.fn || t.given.length || t.result : t.in.length || t.out.length; });   // a row left wholly blank is not a test
+  }).filter(function (t) { return typeof t.fn === 'string' ? t.fn || t.given.length || t.result || t.after : t.in.length || t.out.length; });   // a row left wholly blank is not a test
   return { title: $('aTitle').value.replace(/\s+/g, ' ').trim(), text: $('aText').value.trim(), tests: tests, nd: $('aNd').checked, cx: $('aCx').checked };
 }
 function fillForm(f) {
@@ -2106,7 +2112,7 @@ function applyForm() {
   var f = readForm();
   try { localStorage.setItem(AUTHOR_KEY, JSON.stringify(f)); } catch (e) {}
   // a test with no expected output yet is left out of the live Tests panel
-  PROMPT = { title: f.title, text: f.text, tests: f.tests.filter(function (t) { return typeof t.fn === 'string' ? t.fn && t.result !== '' : t.out.length; }) };
+  PROMPT = { title: f.title, text: f.text, tests: f.tests.filter(function (t) { return typeof t.fn === 'string' ? t.fn && (t.result !== '' || t.after) : t.out.length; }) };
   noDecision = f.nd; cpp = !!f.cx; testRes = null; resetRun();
   $('aCount').textContent = '(' + $('aText').value.length + ' of ' + LIMITS.prompt + ')';
   $('aAdd').disabled = $('aAddFn').disabled = $('aTests').children.length >= LIMITS.tests;
@@ -2180,11 +2186,17 @@ $('aFill').onclick = function () {
     if (li.dataset.kind === 'fn') {               // call the function with the given values and write down what it returns
       var fnote = li.querySelector('.note'), fname = li.querySelector('.fnName').value.trim(), fr = FLOW.finish(FLOW.startBox(c, fname, linesOf(li.querySelector('.fnGiven').value, true), runOpts()));
       fnote.textContent = '';
-      if (fr.status === 'done' && fr.result !== undefined) {
-        var v = fr.result; li.querySelector('.fnResult').value = typeof v === 'string' ? (v !== '' && v.trim() === v && FLOW.readValue(v, cpp) === v ? v : '"' + v + '"') : FLOW.show(v); filled++;
+      /* what it returned, and the list it was handed if the call changed it */
+      var gtext = linesOf(li.querySelector('.fnGiven').value, true), was = gtext.map(function (g) { return FLOW.readValue(g, cpp); }).filter(Array.isArray)[0];
+      var now = fr.status === 'done' ? (fr.given || []).filter(Array.isArray)[0] : undefined, changed = now !== undefined && FLOW.show(now) !== FLOW.show(was);
+      if (fr.status === 'done' && (fr.result !== undefined || changed)) {
+        var v = fr.result;
+        li.querySelector('.fnResult').value = v === undefined ? '' : typeof v === 'string' ? (v !== '' && v.trim() === v && FLOW.readValue(v, cpp) === v ? v : '"' + v + '"') : FLOW.show(v);
+        li.querySelector('.fnAfter').value = changed ? FLOW.show(now) : '';
+        filled++;
       } else {
         stuck++;
-        fnote.textContent = fr.status === 'blocked' ? (fr.problems[0] ? fr.problems[0].msg.replace('the test hands it', 'this test hands it') : 'The chart cannot run yet.') : fr.status === 'done' ? fname + ' returns nothing, so there is no result to test. Test it through the whole chart instead.' :
+        fnote.textContent = fr.status === 'blocked' ? (fr.problems[0] ? fr.problems[0].msg.replace('the test hands it', 'this test hands it') : 'The chart cannot run yet.') : fr.status === 'done' ? fname + ' returns nothing and changed no list it was handed, so there is nothing to check. Test it through the whole chart instead.' :
           fr.status === 'limit' ? 'The function did not finish with these values (it may loop forever).' : 'The function stopped at ' + runLabel(fr.error.box, fr.error.node) + ': ' + fr.error.msg;
       }
       return;
@@ -2208,7 +2220,7 @@ $('aMake').onclick = function () {
   if (!f.text) { aSay('Write the prompt.', 'bad'); $('aText').focus(); return; }
   var unnamed = f.tests.filter(function (t) { return typeof t.fn === 'string' && !/^[A-Za-z_][A-Za-z0-9_]*$/.test(t.fn); }).length;
   if (unnamed) { aSay(unnamed + (unnamed === 1 ? ' function test needs' : ' function tests need') + ' the name of the function to test: letters, digits and _ only.', 'bad'); return; }
-  f.tests.forEach(function (t) { if (typeof t.fn === 'string' ? t.result === '' : !t.out.length) empty++; });
+  f.tests.forEach(function (t) { if (typeof t.fn === 'string' ? t.result === '' && !t.after : !t.out.length) empty++; });
   if (empty) { aSay(empty + (empty === 1 ? ' test has' : ' tests have') + ' nothing to expect yet. Fill in the expected output or result (or use the Fill button), or remove the test.', 'bad'); return; }
   FLOWPACK.packPrompt(f).then(function (q) {
     var link = location.origin + location.pathname + '#v=1&q=' + q + (f.nd ? '&nd=1' : '') + (f.cx ? '&cx=1' : '') + '&lock=1';

@@ -804,6 +804,29 @@ test('runCase runs either kind of test, and a function test says how the call re
   assert.strictEqual(FLOW.runCase(half, { fn: 'half', given: ['7.0'], result: '3.5' }, { cpp: true }).pass, true);
   assert.strictEqual(FLOW.runCase(half, { fn: 'half', given: ['7'], result: '3.5' }).pass, true);
 });
+test('a function test can check what the list it was handed ends up as', function () {
+  var fill = box('fillWith', [N('start', 'items, v'), N('process', 'i \u2190 0'), N('decision', 'i < Size(items)'), N('process', 'items[i] \u2190 v\ni \u2190 i + 1'), N('end', '')]);
+  fill.edges = [{ from: 0, port: 0, to: 1 }, { from: 1, port: 0, to: 2 }, { from: 2, port: 0, to: 3 }, { from: 3, port: 0, to: 2 }, { from: 2, port: 1, to: 4 }];
+  var push = box('addAndCount', [N('start', 'n, items'), N('process', 'Append(items, n)'), N('end', 'Size(items)')]);
+  var mark = box('mark', [N('start', 'grid, r, c'), N('process', 'grid[r][c] \u2190 "#"'), N('end', '')]);
+  var c = withBoxes(chain([N('start'), N('end')]), [fill, push, mark, SQUARE()]);
+  var r = FLOW.runCase(c, { fn: 'fillWith', given: ['[1, 2, 3]', '0'], result: '', after: '[0, 0, 0]' });
+  assert.strictEqual(r.pass, true); assert.strictEqual(r.afterWantText, '[0, 0, 0]'); assert.strictEqual(r.afterText, '[0, 0, 0]'); assert.strictEqual(r.wantText, '');
+  r = FLOW.runCase(c, { fn: 'fillWith', given: ['[1, 2, 3]', '0'], after: '[0, 0, 9]' });
+  assert.strictEqual(r.pass, false); assert.strictEqual(r.why, 'after'); assert.strictEqual(r.afterText, '[0, 0, 0]');
+  // both at once: what it returns and what it did; the list need not be the first value handed over
+  assert.strictEqual(FLOW.runCase(c, { fn: 'addAndCount', given: ['7', '[1]'], result: '2', after: '[1, 7]' }).pass, true);
+  assert.strictEqual(FLOW.runCase(c, { fn: 'addAndCount', given: ['7', '[1]'], result: '3', after: '[1, 7]' }).why, 'mismatch');
+  assert.strictEqual(FLOW.runCase(c, { fn: 'addAndCount', given: ['7', '[1]'], result: '2', after: '[1]' }).why, 'after');
+  // a grid
+  assert.strictEqual(FLOW.runCase(c, { fn: 'mark', given: ['[[".", "."], [".", "."]]', '1', '0'], after: '[[".", "."], ["#", "."]]' }).pass, true);
+  // a function that returns nothing, with nothing asked about a list, has nothing to check
+  assert.strictEqual(FLOW.runCase(c, { fn: 'fillWith', given: ['[1]', '0'], result: '' }).why, 'no-result');
+  assert.strictEqual(FLOW.runCase(c, { fn: 'square', given: ['3'], after: '[9]' }).why, 'no-list');
+  // each run starts from the list as written: one test does not see another's changes
+  assert.strictEqual(FLOW.runCase(c, { fn: 'addAndCount', given: ['7', '[1]'], result: '2' }).pass, true);
+  assert.strictEqual(FLOW.runCase(c, { fn: 'addAndCount', given: ['7', '[1]'], result: '2' }).pass, true);
+});
 test('a function test can be stepped through: the run begins in the function', function () {
   var c = withBoxes(chain([N('start'), N('output', '"main"'), N('end')]), [SQUARE()]);
   var run = FLOW.startCase(c, { fn: 'square', given: ['5'], result: '25' }, { interactive: true });

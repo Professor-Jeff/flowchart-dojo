@@ -132,7 +132,7 @@ function promptToText(p) {
   return [clean(p.title, LIMITS.title, 'The title').replace(/\n/g, ' '), clean(p.text, LIMITS.prompt, 'The prompt')]
     .concat(tests.map(function (t) {
       // a test of one function has three parts: its name, what it is given, and what it should return
-      if (typeof t.fn === 'string') return clean(t.fn, LIMITS.boxName, 'A function’s name').replace(/\n/g, ' ') + HALF + list(t.given, 'given values') + HALF + list([t.result === undefined ? '' : t.result], 'results');
+      if (typeof t.fn === 'string') return clean(t.fn, LIMITS.boxName, 'A function’s name').replace(/\n/g, ' ') + HALF + list(t.given, 'given values') + HALF + list([t.result === undefined ? '' : t.result].concat(t.after === undefined || t.after === '' ? [] : [t.after]), 'results');
       return list(t.in, 'inputs') + HALF + list(t.out, 'output lines');
     })).join(REC);
 }
@@ -143,8 +143,10 @@ function textToPrompt(text) {
     var h = r.split(HALF);
     if (h.length === 3) {
       var res = unlist(h[2]);
-      if (res.length !== 1 || !h[0] || h[0].length > LIMITS.boxName || h[0].indexOf(ITEM) >= 0) fail('The link is damaged.');
-      return { fn: h[0], given: unlist(h[1]), result: res[0] };
+      if (res.length < 1 || res.length > 2 || !h[0] || h[0].length > LIMITS.boxName || h[0].indexOf(ITEM) >= 0) fail('The link is damaged.');
+      var ft = { fn: h[0], given: unlist(h[1]), result: res[0] };
+      if (res.length === 2) ft.after = res[1];      // what the list it was handed should end up as
+      return ft;
     }
     if (h.length !== 2) fail('The link is damaged.');
     return { in: unlist(h[0]), out: unlist(h[1]) };

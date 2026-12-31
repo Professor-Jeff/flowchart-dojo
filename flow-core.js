@@ -818,7 +818,8 @@ function launch(chart, opts, entry, given) {
   else {
     var ch = c.boxes[entry], want = ch.nodes[ch.start].ast.length;
     if (given.length !== want) { run.problems = [{ node: null, code: 'givens', msg: ch.name + ' is given ' + values(want) + ', but the test hands it ' + (given.length || 'none') + '.', box: entry }]; return dead(); }
-    enter(entry, given.map(function (g) { return readValue(g, cpp); }));
+    run.given = given.map(function (g) { return readValue(g, cpp); });      // the very values handed over: a list among them shows what the function did to it
+    enter(entry, run.given);
   }
   return run;
 }
@@ -867,23 +868,36 @@ function runBoxTest(chart, test, opts) {
   if (run.status === 'blocked') res.why = 'blocked';
   else if (run.status === 'error') res.why = 'error';
   else if (run.status === 'limit') res.why = 'limit';
-  else if (run.result === undefined) res.why = 'no-result';
-  else if (!sameValue(run.result, readValue(test.result, o.cpp))) res.why = 'mismatch';
-  else res.pass = true;
+  else {
+    /* result: what it should return (left out or '' when the function returns nothing).
+       after: what the list it was handed should end up as (the first list among the given values); left out when not checked. */
+    var wantResult = test.result !== undefined && test.result !== '', wantAfter = test.after !== undefined && test.after !== '';
+    var lists = (run.given || []).filter(isList);
+    if (wantAfter) res.after = lists[0];
+    if (wantResult && run.result === undefined) res.why = 'no-result';
+    else if (wantResult && !sameValue(run.result, readValue(test.result, o.cpp))) res.why = 'mismatch';
+    else if (wantAfter && !lists.length) res.why = 'no-list';
+    else if (wantAfter && !sameValue(lists[0], readValue(test.after, o.cpp))) res.why = 'after';
+    else if (!wantResult && !wantAfter) res.why = 'no-result';
+    else res.pass = true;
+  }
   return res;
 }
 /* A test is one of two kinds:
      { in: [values], out: [lines] }               the whole chart: what is typed, and what it should write
-     { fn: name, given: [values], result: value } one function, called with those values: what it should return
+     { fn: name, given: [values], result: value, after: value }
+                                                  one function, called with those values: what it should return, and/or what
+                                                  the list it was handed should end up as (a function that changes a list)
    runCase(chart, test, opts) runs either kind -> the result of runTest or runBoxTest, and for a function test also
    fn: true, gotText and wantText (the two values as they would be shown), call (how the call reads: max2(3, 9)). */
 function isFnTest(t) { return !!t && typeof t.fn === 'string'; }
 function callText(t, cpp) { return t.fn + '(' + (t.given || []).map(function (g) { return show(readValue(g, cpp)); }).join(', ') + ')'; }
 function runCase(chart, test, opts) {
   if (!isFnTest(test)) return runTest(chart, test, opts);
-  var cpp = !!(opts && opts.cpp), r = runBoxTest(chart, { box: test.fn, given: test.given, result: test.result }, opts);
+  var cpp = !!(opts && opts.cpp), r = runBoxTest(chart, { box: test.fn, given: test.given, result: test.result, after: test.after }, opts);
   r.fn = true; r.call = callText(test, cpp);
-  r.wantText = show(readValue(test.result, cpp)); r.gotText = r.got === undefined ? '' : show(r.got);
+  r.wantText = test.result === undefined || test.result === '' ? '' : show(readValue(test.result, cpp)); r.gotText = r.got === undefined ? '' : show(r.got);
+  r.afterWantText = test.after === undefined || test.after === '' ? '' : show(readValue(test.after, cpp)); r.afterText = r.after === undefined ? '' : show(r.after);
   return r;
 }
 /* a run to step through for either kind of test (opts as for start) */

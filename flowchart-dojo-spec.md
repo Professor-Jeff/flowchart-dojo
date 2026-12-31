@@ -351,10 +351,17 @@ TEST CASES
     The Fill button calls the function on the reference chart and writes
     down what it returns. The two kinds can be mixed, up to 8 in all.
   - In the link: a function test is a test record with three parts
-    (name, given values, result) where a whole-chart test has two.
-  - Not covered: a function that returns nothing (test it through the
-    whole chart), and a function whose job is to change a list it was
-    handed.
+    (name, given values, result) where a whole-chart test has two. The
+    result part holds a second item when "list after" is set.
+  - A FUNCTION THAT CHANGES A LIST. A function test can also say what
+    the list it was handed should end up as ("list after"), for a
+    function whose job is to change a list and which may return nothing:
+    fillWith([1, 2, 3], 0), list after [0, 0, 0]. The list checked is
+    the first list among the given values. A test can check the returned
+    value, the list afterwards, or both; it needs at least one. The Fill
+    button writes the list down when the call changed it.
+  - Not covered: a function that returns nothing and changes no list
+    (one that only writes output). Test it through the whole chart.
 - In version 1 all test cases are visible to the student. They act as
   worked examples of what the prompt is asking for.
 - Each test has a "Step through" button that starts a run with that
