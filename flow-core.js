@@ -202,7 +202,7 @@ function noBox(boxes, name) {
    The ones Flowgorithm has, under the same names, so a chart brought in from
    it runs. Names are read in any mix of capitals. A function of the chart's
    own with the same name is used instead. n: how many values each takes.    */
-var rand = Math.random, LIST_MAX = 1000;      // LIST_MAX: the most items a list can hold
+var rand = Math.random, LIST_MAX = 1000, GRID_MAX = 10000;      // LIST_MAX: the most items a list can hold
 
 /* ================= C++ arithmetic (an option of the run: opts.cpp) =================
    Without it there is one kind of number and / is exact, as in Python 3. With it there are two kinds, told apart by how
@@ -250,10 +250,38 @@ var BUILTIN = {
   log10: maths('Log10', Math.log10, function (x) { return x > 0; }, 'needs a number above zero'),
   len: { n: 1, fn: function (a) { return isList(a[0]) ? a[0].length : needText(a[0], 'Len').length; } },
   size: { n: 1, fn: function (a) { if (!isList(a[0])) fail('Size needs a list, but got ' + kindOf(a[0]) + ' (' + show(a[0]) + ').'); return a[0].length; } },
-  list: { n: 1, fn: function (a) {
-    var n = needWhole(a[0], 'List', 'how many items');
+  /* List(n): n empty places. List(rows, cols): a grid, a list of `rows` lists of `cols` places, reached as grid[r][c].
+     Each row is a list of its own: setting one cell never changes another row. */
+  list: { n: 1, n2: 2, fn: function (a) {
+    var n = needWhole(a[0], 'List', a.length === 2 ? 'how many rows' : 'how many items');
     if (n < 0 || n > LIST_MAX) fail('List makes a list of 0 to ' + LIST_MAX + ' items, but was asked for ' + n + '.');
-    return new Array(n).fill(undefined);
+    if (a.length === 1) return new Array(n).fill(undefined);
+    var cols = needWhole(a[1], 'List', 'how many columns'), rows = [];
+    if (cols < 0 || cols > LIST_MAX) fail('List makes rows of 0 to ' + LIST_MAX + ' items, but was asked for ' + cols + '.');
+    if (n * cols > GRID_MAX) fail('A grid holds at most ' + GRID_MAX + ' places, but ' + n + ' rows of ' + cols + ' is ' + (n * cols) + '.');
+    for (var r = 0; r < n; r++) rows.push(new Array(cols).fill(undefined));
+    return rows;
+  } },
+  /* Append(list, value): the one built-in that does something instead of working out a value, so it is a Process line of its own */
+  append: { n: 2, act: true, fn: function (a) {
+    if (!isList(a[0])) fail('Append needs a list first, like  Append(scores, 90) , but got ' + kindOf(a[0]) + ' (' + show(a[0]) + ').');
+    if (a[0].length >= LIST_MAX) fail('A list holds at most ' + LIST_MAX + ' items, so nothing more can be added to this one.');
+    if (a[1] === a[0]) fail('A list cannot be added to itself.');
+    a[0].push(a[1]);
+  } },
+  toupper: { n: 1, fn: function (a) { return needText(a[0], 'ToUpper').toUpperCase(); } },
+  tolower: { n: 1, fn: function (a) { return needText(a[0], 'ToLower').toLowerCase(); } },
+  /* Find(text, piece): the place where piece first begins in text, counted from 0, or -1 when it is not there */
+  find: { n: 2, fn: function (a) {
+    if (isList(a[0])) fail('Find looks inside a text. To look for a value in a list, go through its items one at a time.');
+    return needText(a[0], 'Find').indexOf(needText(a[1], 'Find'));
+  } },
+  /* Mid(text, start, count): count characters of text beginning at place start (counted from 0); fewer if the text ends first */
+  mid: { n: 3, fn: function (a) {
+    var t = needText(a[0], 'Mid'), from = needWhole(a[1], 'Mid', 'the place to start'), count = needWhole(a[2], 'Mid', 'how many characters');
+    if (from < 0 || from > t.length) fail('Mid: ' + show(t) + ' has no place ' + from + ' to start from (places are counted from 0 to ' + t.length + ').');
+    if (count < 0) fail('Mid cannot take ' + count + ' characters.');
+    return t.substr(from, count);
   } },
   char: { n: 2, fn: function (a) {
     var t = needText(a[0], 'Char'), i = needWhole(a[1], 'Char', 'the place');
@@ -277,7 +305,7 @@ var BUILTIN = {
   } }
 };
 var BUILTIN_NAME = { abs: 'Abs', sgn: 'Sgn', int: 'Int', sqrt: 'Sqrt', sin: 'Sin', cos: 'Cos', tan: 'Tan', arcsin: 'ArcSin', arccos: 'ArcCos', arctan: 'ArcTan', ln: 'Ln', log: 'Log', log10: 'Log10',
-  len: 'Len', size: 'Size', list: 'List', char: 'Char', tochar: 'ToChar', tocode: 'ToCode', tostring: 'ToString', tointeger: 'ToInteger', toreal: 'ToReal', tofixed: 'ToFixed', random: 'Random' };
+  len: 'Len', size: 'Size', list: 'List', append: 'Append', toupper: 'ToUpper', tolower: 'ToLower', find: 'Find', mid: 'Mid', char: 'Char', tochar: 'ToChar', tocode: 'ToCode', tostring: 'ToString', tointeger: 'ToInteger', toreal: 'ToReal', tofixed: 'ToFixed', random: 'Random' };
 function builtin(name) { var low = name.replace(/\u0130/g, 'I').replace(/\u0131/g, 'i').toLowerCase();      // a Turkish keyboard's dotted capital I and dotless i
   return Object.prototype.hasOwnProperty.call(BUILTIN, low) ? low : null; }
 function values(n) { return n === 1 ? '1 value' : n + ' values'; }
@@ -293,8 +321,10 @@ Parser.prototype.call = function (name) {
     if (!this.take(')')) fail('A ( is missing its closing ).');
   }
   if (bi !== null) {
-    if (args.length !== BUILTIN[bi].n) fail(BUILTIN_NAME[bi] + ' takes ' + values(BUILTIN[bi].n) + ', but this hands it ' + (args.length || 'none') + '.');
-    if (top) fail(BUILTIN_NAME[bi] + ' works out a value, so use it in a line that sets something, like  x ← ' + BUILTIN_NAME[bi] + '(…)');
+    var B = BUILTIN[bi];
+    if (args.length !== B.n && args.length !== B.n2) fail(BUILTIN_NAME[bi] + ' takes ' + (B.n2 ? B.n + ' or ' + values(B.n2) : values(B.n)) + ', but this hands it ' + (args.length || 'none') + '.');
+    if (B.act && !top) fail(BUILTIN_NAME[bi] + ' changes a list and gives nothing back, so it goes on a line of its own in a Process box.');
+    if (top && !B.act) fail(BUILTIN_NAME[bi] + ' works out a value, so use it in a line that sets something, like  x ← ' + BUILTIN_NAME[bi] + '(…)');
     return { k: 'fn', f: bi, args: args };
   }
   name = own;
@@ -717,7 +747,7 @@ function launch(chart, opts, entry, given) {
         case 'process':
           for (; F.sub < nd.ast.length; F.sub++) {
             var line = nd.ast[F.sub];
-            if (line.call) ev(line.call);
+            if (line.call) { ev(line.call); if (line.call.k === 'fn' && line.call.args[0] && line.call.args[0].k === 'var') run.changed.push(line.call.args[0].n); }      // Append(scores, 90) changed scores
             else if (line.target) put(line.target, line.expr);
             else set(line.name, ev(line.expr));
             F.calls = [];

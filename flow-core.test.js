@@ -718,6 +718,54 @@ test('lists: a function is handed the list itself and can give one back', functi
   assert.deepStrictEqual(FLOW.finish(FLOW.start(sq)).out, ['[_, 9]']);
 });
 
+/* ---- Append, grids, and more text functions ---- */
+test('Append adds to the end of a list, on a line of its own', function () {
+  assert.deepStrictEqual(runOf([N('process', 'a \u2190 []\nAppend(a, 3)\nappend(a, "x")\nAppend(a, [1, 2])'), N('output', 'a'), N('output', 'Size(a)')]), ['[3, "x", [1, 2]]', '3']);
+  // a list is built without knowing its size first
+  var c = { nodes: [N('start'), N('process', 'evens \u2190 []\ni \u2190 1'), N('decision', 'i <= 6'), N('decision', 'i mod 2 = 0'), N('process', 'Append(evens, i)'), N('process', 'i \u2190 i + 1'), N('output', 'evens'), N('end')],
+    edges: [{ from: 0, port: 0, to: 1 }, { from: 1, port: 0, to: 2 }, { from: 2, port: 0, to: 3 }, { from: 3, port: 0, to: 4 }, { from: 4, port: 0, to: 5 }, { from: 3, port: 1, to: 5 }, { from: 5, port: 0, to: 2 }, { from: 2, port: 1, to: 6 }, { from: 6, port: 0, to: 7 }] };
+  assert.deepStrictEqual(FLOW.check(c), []);
+  assert.deepStrictEqual(FLOW.finish(FLOW.start(c)).out, ['[2, 4, 6]']);
+  // the value can come from a function of the chart, and is added once
+  var sq = withBoxes(chain([N('start'), N('process', 'a \u2190 []\nAppend(a, square(3))\nAppend(a, square(2) + square(1))'), N('output', 'a'), N('end')]), [SQUARE()]);
+  assert.deepStrictEqual(FLOW.finish(FLOW.start(sq)).out, ['[9, 5]']);
+  // a function handed a list can add to the caller's list
+  var add = box('addTwice', [N('start', 'list, v'), N('process', 'Append(list, v)\nAppend(list, v)'), N('end', '')]);
+  assert.deepStrictEqual(FLOW.finish(FLOW.start(withBoxes(chain([N('start'), N('process', 'x \u2190 [1]\naddTwice(x, 7)'), N('output', 'x'), N('end')]), [add]))).out, ['[1, 7, 7]']);
+  var run = FLOW.start(chain([N('start'), N('process', 'a \u2190 []'), N('process', 'Append(a, 1)'), N('end')])); run.step(); run.step(); run.step();
+  assert.deepStrictEqual(run.changed, ['a']);
+  assert.ok(/Append changes a list and gives nothing back, so it goes on a line of its own/.test(bad('output', 'Append(a, 1)')));
+  assert.ok(/Append changes a list and gives nothing back/.test(bad('process', 'x \u2190 Append(a, 1)')));
+  assert.ok(/Append takes 2 values, but this hands it 1/.test(bad('process', 'Append(a)')));
+  assert.ok(/Append needs a list first, like  Append\(scores, 90\) , but got a number \(5\)/.test(runOf([N('process', 'n \u2190 5\nAppend(n, 1)'), N('output', '1')])));
+  assert.ok(/cannot be added to itself/.test(runOf([N('process', 'a \u2190 []\nAppend(a, a)'), N('output', '1')])));
+  assert.ok(/holds at most 1000 items/.test(runOf([N('process', 'a \u2190 List(1000)\nAppend(a, 1)'), N('output', '1')])));
+});
+test('List(rows, cols) makes a grid whose rows are separate lists', function () {
+  assert.deepStrictEqual(runOf([N('process', 'g \u2190 List(2, 3)\ng[0][1] \u2190 5\ng[1][2] \u2190 "x"'), N('output', 'g'), N('output', 'Size(g), Size(g[0])')]), ['[[_, 5, _], [_, _, "x"]]', '2 3']);
+  assert.deepStrictEqual(runOf([N('output', 'List(0, 4)'), N('output', 'List(2, 0)'), N('output', 'List(2)')]), ['[]', '[[], []]', '[_, _]']);
+  assert.ok(/List takes 1 or 2 values, but this hands it 3/.test(bad('output', 'List(1, 2, 3)')));
+  assert.ok(/List takes 1 or 2 values, but this hands it none/.test(bad('output', 'List()')));
+  assert.ok(/A grid holds at most 10000 places, but 200 rows of 100 is 20000/.test(runOf([N('output', 'List(200, 100)')])));
+  assert.ok(/needs a whole number for how many columns, but got 2\.5/.test(runOf([N('output', 'List(2, 2.5)')])));
+  assert.ok(/g\[0\]\[0\] has no value yet|has no value yet/.test(runOf([N('process', 'g \u2190 List(1, 1)'), N('output', 'g[0][0]')])));
+});
+test('ToUpper, ToLower, Find and Mid', function () {
+  assert.deepStrictEqual(outs(['ToUpper("Hello, World 3")', 'tolower("HeLLo")', 'ToLower("Y") = "y"', 'Find("banana", "an")', 'Find("banana", "x")', 'Find("banana", "")', 'find("Hello", "h")', 'Find(ToLower("Hello"), "h")']),
+    ['HELLO, WORLD 3', 'hello', 'true', '1', '-1', '0', '-1', '0']);
+  assert.deepStrictEqual(outs(['Mid("flowchart", 4, 5)', 'Mid("flowchart", 0, 4)', 'Mid("abc", 1, 99)', 'Mid("abc", 3, 2) & "|"', 'Mid("abc", 0, 0) & "|"', 'mid("a,b", Find("a,b", ",") + 1, 1)']),
+    ['chart', 'flow', 'bc', '|', '|', 'b']);
+  assert.ok(/ToUpper needs text, but got a number/.test(outs(['ToUpper(5)'])));
+  assert.ok(/Find looks inside a text\. To look for a value in a list/.test(runOf([N('process', 'a \u2190 [1, 2]'), N('output', 'Find(a, 2)')])));
+  assert.ok(/Find needs text, but got a number/.test(outs(['Find("a1", 1)'])));
+  assert.ok(/Mid: "abc" has no place 4 to start from \(places are counted from 0 to 3\)/.test(outs(['Mid("abc", 4, 1)'])));
+  assert.ok(/Mid cannot take -1 characters/.test(outs(['Mid("abc", 0, -1)'])));
+  assert.ok(/Mid takes 3 values, but this hands it 2/.test(bad('output', 'Mid("abc", 1)')));
+  assert.ok(/ToLower works out a value/.test(bad('process', 'ToLower("A")')));
+  // under C++ arithmetic the places must still be whole numbers
+  assert.ok(/Mid needs a whole number for the place to start, but got 1\.0/.test(cppRun(['Mid("abc", 1.0, 1)']).out));
+});
+
 /* ---- C++ arithmetic (opts.cpp) ---- */
 function cppRun(nodes, inputs, off) {
   var r = FLOW.finish(FLOW.start(chain([N('start')].concat(nodes.map(function (x) { return typeof x === 'string' ? N('output', x) : x; })).concat([N('end')])), { inputs: inputs || [], cpp: !off }));

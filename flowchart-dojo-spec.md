@@ -123,7 +123,13 @@ Lists (built)
 - One item:  scores[i]  . Set one:  scores[i] ← 100  . Read into one:
   an Input of  scores[i]  . A list of lists is reached with  grid[r][c] .
 - Size(scores), or Len(scores), is how many items it holds.
-- A list has a fixed size once made. There is no append yet.
+- Append(scores, 88) adds an item to the end. It is the one built-in
+  that does something instead of working out a value, so it is a Process
+  line of its own and cannot be used inside a value. (Python's
+  list.append and C++'s vector push_back.)
+- List(rows, cols) makes a grid: a list of rows, each a separate list of
+  cols places with no value yet, reached as grid[r][c]. Setting one cell
+  never changes another row. At most 10,000 places.
 - The place must be a whole number from 0 to size - 1. Anything else is a
   run error that says how the items are numbered. Negative places do not
   count from the end, and a place with a fraction is not rounded.
@@ -147,6 +153,12 @@ Built-in functions
   - Maths: Abs, Sqrt, Sgn, Int (drops the fraction), Sin, Cos, Tan,
     ArcSin, ArcCos, ArcTan (radians), Ln and Log (natural), Log10.
   - Text: Len(s), Char(s, i) with places counted from 0.
+  - Text, added beyond Flowgorithm's list (December 2026), each with an
+    equal in both Python and C++: ToUpper(s), ToLower(s); Find(s, piece),
+    the place where piece first begins or -1; Mid(s, start, count), count
+    characters from place start, fewer if the text ends first. Find works
+    on text only: finding a value in a list is left for students to
+    chart.
   - Converting: ToInteger, ToReal (a comma or a full stop as the decimal
     mark), ToString, ToFixed(x, places), ToChar(code), ToCode(c).
   - Random(n): a whole number from 0 to n - 1. A chart that uses it gives
