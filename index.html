@@ -76,6 +76,7 @@
   .handle:hover text { fill: #fff; }
   .edge { fill: none; stroke: #3d444d; stroke-width: 1.6; pointer-events: none; }
   .edge.sel { stroke: var(--sel); stroke-width: 3; }
+  .edge.dropOn { stroke: var(--sel); stroke-width: 3; stroke-dasharray: 7 4; }
   .edgehit { fill: none; stroke: transparent; stroke-width: 14; cursor: pointer; }
   .rubber { fill: none; stroke: var(--accent); stroke-width: 2; stroke-dasharray: 6 4; pointer-events: none; }
   #importNote { position: relative; border: 1px solid #c8d7ee; background: #f2f7ff; border-radius: 8px; padding: .5rem 2.2rem .5rem .7rem; margin-bottom: .5rem; font-size: .92rem; }
@@ -395,6 +396,7 @@
           <tr><td><b>Functions</b></td><td><b>+ Function</b> adds a function on its own tab: a small chart with a name. Its Start lists what it is <i>given</i> (<code>a, b</code>; in textbooks, its <i>parameters</i>) and it finishes at a <b>Return</b>, which says the one value it hands back (<code>a + b</code>). A function can have several Returns, one for each way out. Call it by name wherever a value goes: <code>m ← max2(x, y)</code>. A function whose Return is empty returns nothing, and is called on a line of its own in a Process.</td></tr>
           <tr><td><b>Tests of a function</b></td><td>A test can check one function by itself. It shows a call, such as <code>largest([3, 9, 2])</code>, and the value the function should return. To pass it, your chart needs a function with exactly that name that returns that value. For a function whose job is to change a list it is handed, the test shows <b>list after</b>: what that list should hold once the function has finished. <b>Step through</b> on such a test walks through the function alone, starting with the values the test hands it.</td></tr>
           <tr><td><b>Shape menu</b></td><td>Right-click a shape to change what kind it is, or to delete it and join the arrows round it. The same menu: the <b>More…</b> button, a long press on a touch screen, or the menu key.</td></tr>
+          <tr><td><b>Moving a step</b></td><td>To take a shape out of where it is wired, hold <b>Shift</b> and drag it: the flow closes up behind it and the shape comes away with no arrows. Let it go on an arrow and it is wired in there; let it go anywhere else and it waits, unwired. Any shape with no arrows is wired in the same way when you drop it on an arrow (the arrow turns dashed to show it). Without Shift, a drag moves a shape and its arrows stretch to follow. Also in the shape menu: <b>Pull out of the flow</b>. A Decision has two ways out, so cut and paste that instead.</td></tr>
           <tr><td><b>Selecting</b></td><td>Drag across the empty background to draw a rectangle round shapes and select them. ⌘A / Ctrl+A selects every shape; Shift-click adds a shape or takes it out. Selected shapes move, nudge and delete together.</td></tr>
           <tr><td><b>Copy and paste</b></td><td>⌘C / Ctrl+C copies the selected shapes with the arrows between them, ⌘X / Ctrl+X cuts, ⌘D / Ctrl+D makes a copy beside them, and ⌘V / Ctrl+V pastes under the pointer. Paste with the pointer on an arrow (or with an arrow selected, or from the arrow's menu) and the copy is wired into that arrow when it has one way in and one way out; otherwise it is left loose for you to wire. The same commands are in the right-click menu. Copies can be carried between the main chart and a function. Start is never copied.</td></tr>
           <tr><td><b>View</b></td><td>Hold the space bar and drag to move the view around (or drag with the middle mouse button, or scroll). ⌘ / Ctrl with <code>+</code>, <code>-</code> or <code>0</code> zooms in, out or back to 100% (so does ⌘ / Ctrl with the scroll wheel, or a pinch on a trackpad). Shift+1 shows the whole chart, Shift+2 the selected shapes.</td></tr>
@@ -703,13 +705,15 @@ function curveHits(e, r, G) {
   var f = byId(e.from), t = byId(e.to), a = anchor(f, G[f.id], r.s), b = anchor(t, G[t.id], r.t), ns = NORMAL[r.s], nt = NORMAL[r.t];
   var dist = Math.sqrt((b.x - a.x) * (b.x - a.x) + (b.y - a.y) * (b.y - a.y)), k = clamp(dist * 0.4, 28, 90);
   var c1 = { x: a.x + ns[0] * k, y: a.y + ns[1] * k }, c2 = { x: b.x + nt[0] * k, y: b.y + nt[1] * k };
-  var others = S.nodes.filter(function (n) { return n.id !== e.from && n.id !== e.to; }).map(function (n) { return rectOf(n, G, 5); });
+  var others = S.nodes.filter(function (n) { return n.id !== e.from && n.id !== e.to && !inHand(n.id); }).map(function (n) { return rectOf(n, G, 5); });
   for (var i = 1; i < 16; i++) {
     var u = i / 16, v = 1 - u, x = v * v * v * a.x + 3 * v * v * u * c1.x + 3 * v * u * u * c2.x + u * u * u * b.x, y = v * v * v * a.y + 3 * v * v * u * c1.y + 3 * v * u * u * c2.y + u * u * u * b.y;
     if (others.some(function (q) { return x > q.l && x < q.r && y > q.t && y < q.b; })) return true;
   }
   return false;
 }
+/* a lone shape with no arrows, while it is being dragged: arrows do not swerve round it, so it can be let go on one */
+function inHand(id) { return !!drag && drag.type === 'move' && drag.moved && drag.from.length === 1 && drag.id === id && canDropIn(id); }
 function goRound(out, G) {
   var lanes = [];                                   // the lanes already used: { x, y1, y2 }
   S.edges.forEach(function (e) {
@@ -719,7 +723,7 @@ function goRound(out, G) {
     var back = T.b <= F.t && F.l < T.r && F.r > T.l;                          // the target is above, in the same column
     if (!back && !curveHits(e, r, G)) return;
     var y1 = Math.min(f.y, t.y) * CELL, y2 = Math.max(f.y, t.y) * CELL;
-    var between = S.nodes.filter(function (n) { return n.id !== e.from && n.id !== e.to; }).map(function (n) { return rectOf(n, G, 0); }).filter(function (q) { return q.b > y1 && q.t < y2; });
+    var between = S.nodes.filter(function (n) { return n.id !== e.from && n.id !== e.to && !inHand(n.id); }).map(function (n) { return rectOf(n, G, 0); }).filter(function (q) { return q.b > y1 && q.t < y2; });
     function lane(side) {                           // the nearest clear lane on that side
       var d = side === 'l' ? -1 : 1, x = side === 'l' ? Math.min(F.l, T.l) - LANE_GAP : Math.max(F.r, T.r) + LANE_GAP;
       for (var tries = 0; tries < 40; tries++) {
@@ -1171,9 +1175,10 @@ svg.addEventListener('pointerdown', function (ev) {
     drag = { type: 'wire', from: from, port: Number(h.getAttribute('data-handle')), x: p.x, y: p.y, over: null };
   } else if (ng) {
     var n = byId(Number(ng.getAttribute('data-node'))), ids = selIds(), at = ids.indexOf(n.id);
-    if (ev.shiftKey) {                       // Shift-click adds a shape to the selection, or takes it out
-      if (at >= 0) ids.splice(at, 1); else ids.unshift(n.id);
-      setSelIds(ids); svg.focus({ preventScroll: true }); render();
+    if (ev.shiftKey) {                       // Shift-drag pulls the shape out of the flow; a Shift-click without a drag adds it to the selection or takes it out (see endDrag)
+      drag = { type: 'move', id: n.id, sx: p.x, sy: p.y, moved: false, pull: true, from: [{ id: n.id, x: n.x, y: n.y }] };
+      try { svg.setPointerCapture(ev.pointerId); } catch (e) {}
+      ev.preventDefault(); svg.focus({ preventScroll: true });
       return;
     }
     if (at < 0 || ids.length < 2) { sel = { type: 'node', id: n.id }; also = { of: null, ids: [] }; ids = [n.id]; }      // pressing one of several selected shapes keeps them all, to drag together
@@ -1211,8 +1216,20 @@ svg.addEventListener('pointermove', function (ev) {
   }
   if (drag.type === 'move') {
     if (!drag.moved && (Math.abs(p.x - drag.sx) + Math.abs(p.y - drag.sy)) * Z < 5) return;
-    drag.moved = true;
+    var first = !drag.moved; drag.moved = true;
+    if (first && drag.pull) {                // the Shift-drag has begun: the shape leaves the flow and comes along alone
+      var why = pullState(drag.id);
+      drag.pulled = why === 'ok' && unhook(drag.id);
+      sel = { type: 'node', id: drag.id }; also = { of: null, ids: [] };
+      if (why !== 'ok' && why !== 'free') drag.why = why;
+    }
+    if (first) render();
     if (nudge(drag.from, Math.round((p.x - drag.sx) / CELL), Math.round((p.y - drag.sy) / CELL))) render();
+    /* a lone shape with no arrows shows which arrow it would be wired into if let go here */
+    var mark = svg.querySelector('.edge.dropOn'); if (mark) mark.classList.remove('dropOn');
+    var onto = drag.from.length === 1 && canDropIn(drag.id) ? arrowAt(ev.clientX, ev.clientY) : null;
+    var hl = onto ? svg.querySelector('.edgehit[data-edge="' + onto.from + ':' + onto.port + '"]') : null;
+    if (hl && hl.previousSibling) hl.previousSibling.classList.add('dropOn');
   } else {
     drag.x = p.x; drag.y = p.y;
     var over = nodeUnder(ev), o = over === null ? null : byId(over);
@@ -1228,7 +1245,20 @@ function endDrag(ev, cancelled) {
   if (d.type === 'box') { if (!d.moved && !d.keep.length) sel = null; render(); return; }      // a plain click on the background clears the selection
   if (cancelled) { restore(last); return; }
   if (d.type === 'wire') { if (d.over !== null) setEdge(d.from, d.port, d.over); commit(); return; }
-  if (d.moved) { lastTap.id = null; commit(); return; }
+  if (d.pull && !d.moved) {                  // a Shift-click that did not become a drag
+    var ids = selIds(), at = ids.indexOf(d.id);
+    if (at >= 0) ids.splice(at, 1); else ids.unshift(d.id);
+    setSelIds(ids); render();
+    return;
+  }
+  if (d.moved) {
+    lastTap.id = null;
+    var went = d.from.length === 1 && canDropIn(d.id) ? arrowAt(ev.clientX, ev.clientY) : null;
+    if (went) dropIn(d.id, went);
+    commit();
+    if (went) say('Wired into the arrow.'); else if (d.pulled) say('Pulled out of the flow. Let it go on an arrow to wire it in there.'); else if (d.why) say(d.why, true);
+    return;
+  }
   // a tap; two quick taps on the same shape open it for typing
   sel = { type: 'node', id: d.id }; also = { of: null, ids: [] };      // a tap on one of several selected shapes leaves just that one
   var now = Date.now();
@@ -1378,6 +1408,7 @@ function openShapeMenu(id, cx, cy) {
         note: kind === 'decision' ? 'Its arrow becomes the yes arrow' : n.kind === 'decision' ? 'Keeps the yes arrow; the no arrow is removed' : '', run: function () { changeKind(id, kind); } });
     });
     items.push(null);
+    if (pullState(id) === 'ok') items.push({ label: 'Pull out of the flow', note: 'Shift-drag does this too. The flow closes up behind it', run: function () { pullOut(id); } });
     if (canJoin(id)) items.push({ label: 'Delete and join the arrows', note: 'What led here will lead to the next shape', run: function () { deleteAndJoin(id); } });
   }
   if (n.kind !== 'start') items.push(null, { label: 'Copy', note: MODKEY + 'C', run: function () { copySelection(); } }, { label: 'Cut', note: MODKEY + 'X', run: cutSelection },
@@ -1393,6 +1424,48 @@ function changeKind(id, kind) {
   S.edges = S.edges.filter(function (e) { return e.from !== id || e.port < PORTS[kind]; });
   if (kind === 'process') n.text = n.text.replace(/^([ \t]*[A-Za-z_][A-Za-z0-9_]*[ \t]*)<-/gm, '$1←');
   sel = { type: 'node', id: id }; commit();
+}
+/* ---- pulling a shape out of the flow, and letting one go on an arrow ----
+   Pulling out leaves the shape on the canvas with no arrows. Where it had one
+   way out and something led to it, what led to it now leads to the next shape,
+   so the flow closes up behind it.                                            */
+function touched(id) { return S.edges.some(function (e) { return e.from === id || e.to === id; }); }
+/* 'ok', 'free' (it has no arrows to leave), or the reason it cannot be pulled out */
+function pullState(id) {
+  var n = byId(id);
+  if (!n) return 'free';
+  if (n.kind === 'start') return 'Start cannot be pulled out: every chart begins there.';
+  if (!touched(id)) return 'free';
+  if (n.kind === 'decision') return 'A Decision has two ways out, so the flow cannot close up behind it. Cut it and paste it instead.';
+  return 'ok';
+}
+function unhook(id) {
+  if (pullState(id) !== 'ok') return false;
+  if (canJoin(id)) { var next = edgeOf(id, 0).to; S.edges.forEach(function (e) { if (e.to === id && e.from !== next) e.to = next; }); }
+  S.edges = S.edges.filter(function (e) { return e.from !== id && e.to !== id; });
+  return true;
+}
+function pullOut(id) {                       // from the menu: the shape steps aside, since nobody is dragging it
+  if (readOnly || !unhook(id)) return;
+  var n = byId(id), g = geom(n), side = Math.ceil(g.w / CELL) + 2;
+  n.x = n.x + side <= MAXX ? n.x + side : Math.max(3, n.x - side);
+  sel = { type: 'node', id: id }; also = { of: null, ids: [] }; commit();
+  say('Pulled out of the flow. Drag it onto an arrow to wire it in there.');
+}
+/* a shape with no arrows and a way out can be let go on an arrow to be wired into it */
+function canDropIn(id) { var n = byId(id); return !!n && n.kind !== 'start' && PORTS[n.kind] > 0 && !touched(id); }
+function arrowAt(cx, cy) {
+  var all = document.elementsFromPoint ? document.elementsFromPoint(cx, cy) : [];
+  for (var i = 0; i < all.length; i++) {
+    if (all[i].classList && all[i].classList.contains('edgehit')) { var k = all[i].getAttribute('data-edge').split(':'); return { from: Number(k[0]), port: Number(k[1]) }; }
+  }
+  return null;
+}
+function dropIn(id, at) {                    // a Decision's yes arrow carries on, as when one is pasted on an arrow
+  var e = edgeOf(at.from, at.port);
+  if (!e || e.to === id || at.from === id) return false;
+  var to = e.to; setEdge(at.from, at.port, id); setEdge(id, 0, to);
+  return true;
 }
 /* a shape with one way out can be lifted out of the chain, as long as something leads to it and the join would not make an arrow from a shape to itself */
 function canJoin(id) {

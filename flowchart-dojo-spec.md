@@ -881,6 +881,28 @@ same goes for any way a whole chart arrives at once.
   out by hand, shape by shape, from an answer made elsewhere looks like
   any other hand-built chart, apart from how little time it took.
 
+MOVING A STEP: PULL OUT, AND DROP ON AN ARROW (built December 2026)
+- PULL OUT OF THE FLOW takes a shape out of where it is wired and leaves
+  it on the canvas with no arrows. Where it had one way out and something
+  led to it, what led to it now leads to the next shape, so the flow
+  closes up behind it (the same join as "Delete and join the arrows").
+  Two ways to do it: hold Shift and drag the shape, or the shape menu's
+  "Pull out of the flow" (which also steps the shape to the side).
+- Start cannot be pulled out. A Decision cannot either: it has two ways
+  out, so there is no one way to close up behind it; the page says so and
+  the drag is then an ordinary move. Cut and paste covers that case.
+- DROP ON AN ARROW. A single shape with no arrows of its own, let go on
+  an arrow, is wired into that arrow (a Decision by its yes arrow, as
+  with paste). While it is dragged, the arrow it would join is drawn
+  dashed. This is how a pulled-out shape goes back in elsewhere, and it
+  works for any unwired shape. A shape that has arrows is never rewired
+  by being dragged; End has no way out and is never wired in.
+- Shift-click without dragging still adds a shape to the selection or
+  takes it out. Escape during the drag puts everything back. One undo
+  step covers the whole drag.
+- Not done: pulling out several shapes at once; Shift-drag on a touch
+  screen (the menu item is the way there).
+
 HOW ARROWS ARE DRAWN (as built)
 -------------------------------
 - An arrow normally leaves from the side of its shape that faces where
