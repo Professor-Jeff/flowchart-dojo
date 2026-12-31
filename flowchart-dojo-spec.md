@@ -497,6 +497,12 @@ not collide with fields dojo-core.js already gives meaning to):
   people honest; someone who reads the page's code can forge it.
 - Work in progress on an assignment link is saved in the browser's local
   storage, keyed by the prompt, and restored on reload.
+- RESTORE NOTICE (built December 2026). When a chart with real work in
+  it (more than Start and End) comes back from an earlier visit, a line
+  under the prompt says "Picked up where you left off" with a Start over
+  link. It goes away at the first change. It is not shown when the page
+  itself just put the chart there (a demo's "try it from here", or "Keep
+  working on this chart" from a submission).
 - SHARED COMPUTERS (built December 2026). An assignment can be marked
   "Shared computers" in the instructor form (a tick box, carried in the
   link as fr=1 and sealed into the submission). On such a link:

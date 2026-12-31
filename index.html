@@ -144,6 +144,7 @@
   /* prompt */
   #pickBar { margin: .1rem 0 .5rem; }
   #promptBox { background: var(--card); border: 1px solid var(--line); border-left: 5px solid var(--accent); border-radius: 8px; padding: .55rem .8rem; margin-bottom: .4rem; }
+  #backBadge { margin: .45rem 0 0; padding: .3rem .5rem; font-size: .88rem; background: #f3f4f6; border: 1px solid #c9ced6; border-radius: 6px; }
   #freshBadge { margin: .45rem 0 0; padding: .3rem .5rem; font-size: .88rem; background: #eef6ff; border: 1px solid #9cc3ee; border-radius: 6px; }
   #cppBadge { margin: .45rem 0 0; padding: .3rem .5rem; font-size: .88rem; background: #fff7e6; border: 1px solid #f0c36d; border-radius: 6px; }
   #cppBadge code, #runNotes code { font: 13px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
@@ -263,6 +264,7 @@
   <div id="promptBox">
     <h2 id="pTitle"></h2>
     <div class="prompt" id="pText"></div>
+    <p id="backBadge" hidden><b>Picked up where you left off:</b> this is the chart you saved in this browser earlier. <a href="#" id="backReset">Start over</a></p>
     <p id="freshBadge" hidden><b>Shared-computer link:</b> your chart is kept only while this tab stays open. Create your submission link before you close it.</p>
     <p id="cppBadge" hidden><b>C++ arithmetic</b> is on: a number written without a decimal point is a whole number, and <code>/</code> between two whole numbers drops the fraction. <code>7 / 2</code> is 3; <code>7.0 / 2</code> is 3.5.</p>
   </div>
@@ -580,6 +582,7 @@ function save() { if (readOnly) return; try { store().setItem(workKey, JSON.stri
 function commit() {
   var now = docSig();
   if (now !== lastSig) {
+    $('backBadge').hidden = true;      // the chart has moved on from what was restored
     var added = totalNodes() - lastCount;
     META = { e: META.e + 1, k: META.k, s: META.s };
     if (pendingSrc) { META.k = Math.max(META.k, added, 1); META.s = pendingSrc === 'x' && META.s ? META.s : pendingSrc; }
@@ -1876,6 +1879,8 @@ function showPrompt() {
   if (PROMPT) showText(PROMPT.text); else $('pText').textContent = 'No prompt: draw any chart you like and step through it. Choose a practice prompt above to get a task with tests.';
   if (linkBad && !readOnly) { $('pTitle').textContent = 'This link is damaged'; $('pTitle').className = 'linkBad'; $('pText').textContent = 'The assignment in this link could not be read. Copy the link again from where it was posted.'; }
 }
+var handedOver = false;                 // set just before openWork when the chart was put there by the page itself
+$('backReset').onclick = function (ev) { ev.preventDefault(); $('resetBtn').click(); };
 function openWork() {
   closeEditor(false); resetRun(); testRes = null; sel = null; undoStack = []; redoStack = [];
   $('submitBox').hidden = true; $('linkArea').hidden = true; linkSnap = '';
@@ -1885,6 +1890,11 @@ function openWork() {
   try { saved = JSON.parse(store().getItem(workKey)); } catch (e) {}
   if (saved && saved.nodes && saved.nodes.length) fromChart(saved); else blank();
   META = saved && saved.nodes && saved.nodes.length ? readMeta(workKey) : { e: 0, k: 0, s: '' };
+  // say so when a chart with real work in it came back from an earlier visit (not one just handed over by a demo or a submission)
+  var handed = handedOver; handedOver = false;
+  try { if (sessionStorage.getItem('flow_handed') === workKey) handed = true; sessionStorage.removeItem('flow_handed'); } catch (e) {}
+  var worked = saved && saved.nodes && (saved.nodes.some(function (n) { return n.kind !== 'start' && n.kind !== 'end'; }) || (saved.boxes || []).length > 0);
+  $('backBadge').hidden = !worked || handed || authoring || readOnly;
   if (noDecision && !authoring) eachTab(function () { S.nodes.filter(function (n) { return n.kind === 'decision'; }).forEach(function (n) { removeNode(n.id); }); });
   mark();
   showPrompt(); render(); homeView();
@@ -2031,6 +2041,7 @@ function keepWorking() {
   // the chart arrives whole from the link, unless this browser already held this very chart (the student's own, being carried on)
   if (!same) { try { st.setItem(metaKey(key), JSON.stringify({ e: 0, k: totalNodes(), s: 'l' })); } catch (e) {} }
   var parts = ['v=1']; Object.keys(base).forEach(function (k) { parts.push(k + '=' + encodeURIComponent(base[k])); });
+  try { sessionStorage.setItem('flow_handed', key); } catch (e) {}
   location.hash = parts.join('&');       // the hashchange reloads the page
 }
 function openSubmission(chart) {
@@ -2459,6 +2470,7 @@ function leaveDemo(fromHere) {
   document.title = 'Flow Chart Dojo';
   Q = { b: Q.b };
   setPrompt();                                   // picks test values and writes the ordinary link for this prompt
+  handedOver = !!fromHere;
   openWork();
   if (fromHere && !had) { try { if (localStorage.getItem(key) !== chart) { fromChart(JSON.parse(chart)); pendingSrc = 'd'; lastCount = 0; commit(); } } catch (e) {} }   // storage is off: still carry the chart over
   DOJO.savedKeyOk().then(function (ok) { if (ok) setInstructor(true); });
