@@ -897,6 +897,11 @@ MOVING A STEP: PULL OUT, AND DROP ON AN ARROW (built December 2026)
   dashed. This is how a pulled-out shape goes back in elsewhere, and it
   works for any unwired shape. A shape that has arrows is never rewired
   by being dragged; End has no way out and is never wired in.
+- WHICH ARROW. A dragged shape counts as over an arrow when the pointer
+  is on it, or else the shape's middle, or else one of its dots or the
+  middle of its top or bottom edge. So a shape held by its side can be
+  lined up by eye. (A new shape from the palette goes by the pointer,
+  which carries its label centred.)
 - A NEW SHAPE dragged from the palette and let go on an arrow is wired
   in the same way, with the same dashed arrow while it is over one. (A
   click on the palette still adds the shape unwired.)

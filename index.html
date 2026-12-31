@@ -1226,7 +1226,7 @@ svg.addEventListener('pointermove', function (ev) {
     if (first) render();
     if (nudge(drag.from, Math.round((p.x - drag.sx) / CELL), Math.round((p.y - drag.sy) / CELL))) render();
     /* a lone shape with no arrows shows which arrow it would be wired into if let go here */
-    markArrow(drag.from.length === 1 && canDropIn(drag.id) ? arrowAt(ev.clientX, ev.clientY) : null);
+    markArrow(drag.from.length === 1 && canDropIn(drag.id) ? arrowFor(drag.id, ev) : null);
   } else {
     drag.x = p.x; drag.y = p.y;
     var over = nodeUnder(ev), o = over === null ? null : byId(over);
@@ -1250,7 +1250,7 @@ function endDrag(ev, cancelled) {
   }
   if (d.moved) {
     lastTap.id = null;
-    var went = d.from.length === 1 && canDropIn(d.id) ? arrowAt(ev.clientX, ev.clientY) : null;
+    var went = d.from.length === 1 && canDropIn(d.id) ? arrowFor(d.id, ev) : null;
     if (went) dropIn(d.id, went);
     commit();
     if (went) say('Wired into the arrow.'); else if (d.pulled) say('Pulled out of the flow. Let it go on an arrow to wire it in there.'); else if (d.why) say(d.why, true);
@@ -1462,6 +1462,20 @@ function arrowAt(cx, cy) {
    the shape takes its place in line (in the column when the two ends share
    one), and when there is not a full row for it everything from the arrow's
    far end down moves lower to make room. A Decision's yes arrow carries on. */
+/* the arrow a dragged shape is over: under the pointer, else under the shape's
+   middle, else under one of its dots. Someone holding a shape by its edge lines
+   the shape up with the arrow, not the pointer.                                */
+function arrowFor(id, ev) {
+  var hit = arrowAt(ev.clientX, ev.clientY);
+  if (hit) return hit;
+  var g = svg.querySelector('g.node[data-node="' + id + '"]');
+  if (!g) return null;
+  var body = g.querySelector('.shape') || g, r = body.getBoundingClientRect(), spots = [[r.left + r.width / 2, r.top + r.height / 2]];
+  Array.prototype.forEach.call(g.querySelectorAll('.handle'), function (h) { var q = h.getBoundingClientRect(); spots.push([q.left + q.width / 2, q.top + q.height / 2]); });
+  spots.push([r.left + r.width / 2, r.top + 1], [r.left + r.width / 2, r.bottom - 1]);      // where an arrow comes in, and where one leaves
+  for (var i = 0; i < spots.length && !hit; i++) hit = arrowAt(spots[i][0], spots[i][1]);
+  return hit;
+}
 function dropIn(id, at) {
   var e = edgeOf(at.from, at.port), n = byId(id);
   if (!e || !n || e.to === id || at.from === id) return false;
