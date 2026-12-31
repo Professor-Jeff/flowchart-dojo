@@ -550,20 +550,44 @@ function eachTab(fn) { TABS.forEach(function (t, i) { S = t.S; fn(i); }); S = TA
 
 /* ================= undo, redo, saved work ================= */
 var undoStack = [], redoStack = [], last = '', lastSig = '';
-function snap() { return JSON.stringify({ cur: cur, tabs: TABS }); }      // everything, and which tab was showing
+/* ---- how the chart was built ----
+   Kept beside the saved chart and put, sealed, in a submission, so that an instructor can see when a chart was not
+   built here a shape at a time. Nothing personal is in it.
+     e: how many changes were made (each move, text, arrow, shape)
+     k: the most shapes that ever arrived in one step from outside the page's own drawing tools
+     s: where they came from: 'f' a Flowgorithm file, 'l' a submitted chart's link ("Keep working on this chart"),
+        'd' a demo ("Try it from here"), 'x' some other way (shapes loaded in one step)
+   Putting in a shape, an If or a Loop adds at most two shapes; copying and pasting your own shapes is not counted,
+   unless what was copied had itself arrived in bulk. Undo takes the record back with the chart. */
+var META = { e: 0, k: 0, s: '' }, lastCount = 0, pendingSrc = '', ownPaste = false, BULK = 2;
+function metaKey(key) { return 'flow_meta|' + key; }
+function saveMeta() { if (readOnly || authoring) return; try { localStorage.setItem(metaKey(workKey), JSON.stringify(META)); } catch (e) {} }
+function readMeta(key) { var m = null; try { m = JSON.parse(localStorage.getItem(metaKey(key))); } catch (e) {} return m && typeof m === 'object' ? { e: Number(m.e) || 0, k: Number(m.k) || 0, s: /^[fldx]$/.test(m.s) ? m.s : '' } : { e: 0, k: 0, s: '' }; }
+function bulkWords(k, src) {
+  return k + (k === 1 ? ' shape was ' : ' shapes were ') + (src === 'f' ? 'opened from a Flowgorithm file' : src === 'l' ? 'carried over from a submitted chart\u2019s link' : src === 'd' ? 'carried over from a demo' : 'added in a single step, not drawn with the page\u2019s tools');
+}
+function snap() { return JSON.stringify({ cur: cur, tabs: TABS, meta: META }); }      // everything, which tab was showing, and how it was built
 function docSig() { return JSON.stringify(TABS); }                        // the charts alone: changing tab is not a change to them
-function mark() { last = snap(); lastSig = docSig(); }
-function save() { if (readOnly) return; try { localStorage.setItem(workKey, JSON.stringify(toChart())); } catch (e) {} }
+function mark() { last = snap(); lastSig = docSig(); lastCount = totalNodes(); }
+function save() { if (readOnly) return; try { localStorage.setItem(workKey, JSON.stringify(toChart())); } catch (e) {} saveMeta(); }
 /* call after every finished change */
 function commit() {
   var now = docSig();
-  if (now !== lastSig) { undoStack.push(last); if (undoStack.length > 300) undoStack.shift(); redoStack = []; save(); }
+  if (now !== lastSig) {
+    var added = totalNodes() - lastCount;
+    META = { e: META.e + 1, k: META.k, s: META.s };
+    if (pendingSrc) { META.k = Math.max(META.k, added, 1); META.s = pendingSrc === 'x' && META.s ? META.s : pendingSrc; }
+    else if (added > BULK && !ownPaste) { META.k = Math.max(META.k, added); if (!META.s) META.s = 'x'; }
+    undoStack.push(last); if (undoStack.length > 300) undoStack.shift(); redoStack = []; save();
+  }
+  pendingSrc = ''; ownPaste = false;
   mark();
   render();
 }
 function restore(str) {
   var d = JSON.parse(str);
   TABS = d.tabs; cur = clamp(d.cur, 0, TABS.length - 1); S = TABS[cur].S;      // back on the tab where the change was made
+  if (d.meta) META = d.meta;
   mark();
   if (sel && sel.type === 'node' && !byId(sel.id)) sel = null;
   if (sel && sel.type === 'edge' && !edgeOf(sel.from, sel.port)) sel = null;
@@ -1476,7 +1500,7 @@ function copySelection(quiet) {
   if (!ids.length) return false;
   var c = clipFrom(ids);
   if (!c) { say('Start cannot be copied: a chart has only one.', true); return false; }
-  CLIP = c;
+  CLIP = c; CLIP.src = META.s;                   // shapes that arrived in bulk stay marked when they are copied on
   if (!quiet) say('Copied ' + shapesWord(c.nodes.length) + (c.nodes.length < ids.length ? ' (not Start: a chart has only one)' : '') + '. Paste with ' + MODKEY + 'V, or right-click an arrow to wire it in there.');
   return true;
 }
@@ -1517,7 +1541,8 @@ function clipChain(c) {
   });
   return entries.length === 1 && exits.length === 1 ? { entry: entries[0], exit: exits[0].exit, port: exits[0].port } : null;
 }
-function donePaste(ids, text) {
+function donePaste(ids, text, clip) {
+  if (clip && clip.src && !META.s) pendingSrc = clip.src; else ownPaste = true;      // your own shapes copied are your own; shapes that came in bulk elsewhere still did
   setSelIds(ids); commit(); reveal(ids[0]); svg.focus({ preventScroll: true });
   say(text);
 }
@@ -1534,7 +1559,7 @@ function pasteOnArrow(from, port) {
   } else { x = Math.round((a.x + b.x) / 2) - en.dx; y = Math.round((a.y + b.y) / 2) - Math.round(tall / 2); }
   var ids = dropClip(c, x, y), target = b.id;
   setEdge(a.id, port, ids[ch.entry]); setEdge(ids[ch.exit], ch.port, target);
-  donePaste(ids, 'Pasted ' + shapesWord(ids.length) + ' into the arrow.');
+  donePaste(ids, 'Pasted ' + shapesWord(ids.length) + ' into the arrow.', c);
   return true;
 }
 function arrowUnder(p) {
@@ -1562,7 +1587,7 @@ function paste(where) {                                  // where: { edge: {from
   } else if (c.tab === cur) { c.times++; x = c.x + 2 * c.times; y = c.y + 2 * c.times; }
   else { var f = freeSpot(); x = f.x; y = f.y; }
   var ids = dropClip(c, x, y);
-  donePaste(ids, 'Pasted ' + shapesWord(ids.length) + (edge ? ' beside the arrow. ' + (ids.length > 1 ? 'They have' : 'It has') + ' more than one way in or out, so draw the arrows yourself.' : '. Drag ' + (ids.length > 1 ? 'them' : 'it') + ' into place and draw the arrows.'));
+  donePaste(ids, 'Pasted ' + shapesWord(ids.length) + (edge ? ' beside the arrow. ' + (ids.length > 1 ? 'They have' : 'It has') + ' more than one way in or out, so draw the arrows yourself.' : '. Drag ' + (ids.length > 1 ? 'them' : 'it') + ' into place and draw the arrows.'), c);
 }
 /* a copy of the selected shapes, a little down and right, without touching the clipboard */
 function duplicateSelection() {
@@ -1734,6 +1759,7 @@ function importNote(title, lines, bad) {
   if (lines.length) { var ul = document.createElement('ul'); lines.forEach(function (l) { var li = document.createElement('li'); li.textContent = l; ul.appendChild(li); }); box.appendChild(ul); }
 }
 function openFprg(text, fileName) {
+  if (Q.q && !authoring) { importNote('A file cannot be opened into an assignment.', ['An assignment\u2019s chart is built here, shape by shape. Flowgorithm files can be opened in Free drawing and in practice.'], true); return; }
   var r;
   try { r = FLOWFPRG.read(text); }
   catch (e) { if (!(e instanceof FLOWFPRG.FprgError)) throw e; importNote('Could not open ' + fileName + '.', [e.message], true); return; }
@@ -1751,6 +1777,7 @@ function openFprg(text, fileName) {
   if (c.boxes.length) notes.unshift((c.boxes.length === 1 ? 'Its function ' : 'Its ' + c.boxes.length + ' functions (') + c.boxes.map(function (b) { return b.name; }).join(', ') + (c.boxes.length === 1 ? ' came in on its own tab.' : ') came in, each on its own tab.'));
   closeEditor(false); resetRun(); testRes = null;
   fromChart(c); sel = null; also = { of: null, ids: [] };
+  pendingSrc = 'f'; lastCount = 0;                // every shape of the program arrived from the file
   commit(); zoomFit();
   importNote('Opened ' + (r.title ? '“' + r.title + '”' : fileName) + ' from Flowgorithm: ' + all + ' shapes.', notes, false);
 }
@@ -1774,7 +1801,9 @@ $('moreBtn').onclick = function (ev) { ev.stopPropagation(); var r = $('moreBtn'
 $('editBtn').onclick = function () { if (sel && sel.type === 'node') openEditor(sel.id); };
 $('resetBtn').onclick = function () {
   if (!confirm('Clear the canvas and start over? (You can still undo this.)')) return;
-  closeEditor(false); blank(); sel = null; commit();
+  closeEditor(false); blank(); sel = null;
+  META = { e: 0, k: 0, s: '' };      // a fresh start: what arrived in bulk before is gone with the shapes
+  commit();
 };
 window.addEventListener('resize', render);
 
@@ -1819,6 +1848,7 @@ function showText(text) {
   });
 }
 function showPrompt() {
+  $('fprgBtn').hidden = !!Q.q && !authoring;      // no opening a file into an assignment
   $('cppBadge').hidden = !cpp; $('arithSel').value = cpp ? '1' : '';
   $('howTests').hidden = !(PROMPT && PROMPT.tests.length);        // no tests, so nothing to run
   if (authoring) {
@@ -1843,6 +1873,7 @@ function openWork() {
   var saved = null;
   try { saved = JSON.parse(localStorage.getItem(workKey)); } catch (e) {}
   if (saved && saved.nodes && saved.nodes.length) fromChart(saved); else blank();
+  META = saved && saved.nodes && saved.nodes.length ? readMeta(workKey) : { e: 0, k: 0, s: '' };
   if (noDecision && !authoring) eachTab(function () { S.nodes.filter(function (n) { return n.kind === 'decision'; }).forEach(function (n) { removeNode(n.id); }); });
   mark();
   showPrompt(); render(); homeView();
@@ -1874,7 +1905,7 @@ function openWork() {
    Everything rides after the # (never sent to a server): the prompt, the
    chart, the name, two timestamps and a seal. Pass/fail is NOT in the link:
    whoever opens it runs the tests again.                                    */
-var FIELDS = ['v', 'b', 's', 'q', 'nd', 'cx', 'lock', 't0', 'name', 'p', 'at', 'a'];   // order in the link; all of them are sealed
+var FIELDS = ['v', 'b', 's', 'q', 'nd', 'cx', 'lock', 't0', 'name', 'p', 'at', 'ed', 'bk', 'sr', 'a'];   // order in the link; all of them are sealed
 var SEALER = DOJO.makeSealer([110, 106, 108, 108, 106, 127, 127, 127, 126, 103, 96, 97, 122, 126, 124, 106, 121, 125, 102, 111].map(function (c) { return String.fromCharCode(c ^ 0x2b); }).join(''), FIELDS);
 var t0 = '';
 
@@ -1885,6 +1916,7 @@ function submitNotes() {
     var c = toChart(), n = PROMPT.tests.filter(function (t) { return FLOW.runCase(c, t, runOpts()).pass; }).length;
     if (n < PROMPT.tests.length) notes.push('Your chart passes ' + n + ' of the ' + PROMPT.tests.length + ' tests. You can still submit it.');
   }
+  if (META.s || META.k > BULK) notes.push('Your instructor will see that ' + bulkWords(META.k, META.s) + ', not built here a shape at a time.');
   $('submitWarn').textContent = notes.join('\n'); $('submitWarn').className = '';
 }
 $('submitBtn').onclick = function () {
@@ -1902,7 +1934,7 @@ $('makeLinkBtn').onclick = function () {
   try { localStorage.setItem('flow_name', name); } catch (e) {}
   var shot = docSig();
   FLOWPACK.packChart(toChart()).then(function (a) {
-    var q = { v: '1', b: Q.b, s: Q.s, q: Q.q, nd: Q.nd, cx: Q.cx, lock: Q.lock, t0: t0, name: name, p: '1', at: Date.now().toString(36), a: a };
+    var q = { v: '1', b: Q.b, s: Q.s, q: Q.q, nd: Q.nd, cx: Q.cx, lock: Q.lock, t0: t0, name: name, p: '1', at: Date.now().toString(36), ed: String(META.e), bk: META.k > BULK || META.s ? String(META.k) : undefined, sr: META.s || undefined, a: a };
     var link = location.origin + location.pathname + DOJO.buildHash(q, FIELDS, SEALER.seal);
     if (link.length > LIMITS.link) {
       $('linkArea').hidden = true; linkSnap = '';
@@ -1959,6 +1991,11 @@ function renderSummary() {
   row('First opened', a ? a.toLocaleString() : 'not recorded');
   row('Submitted', b ? b.toLocaleString() : 'not recorded');
   row('Time between', a && b && b >= a ? span(b - a) : 'not known');
+  /* how it was built, as recorded in the browser it was built in */
+  var ed = Q.ed === undefined ? null : Number(Q.ed) || 0, bk = Number(Q.bk) || 0, few = ed !== null && totalNodes() > 4 && ed < totalNodes();
+  row('Changes made', ed === null ? 'not recorded' : ed + (few ? ': fewer than its ' + totalNodes() + ' shapes, so it was not drawn here a shape at a time' : ''), few ? 'warn' : '');
+  if (Q.sr || bk > BULK) row('Arrived in bulk', bulkWords(bk, /^[fld]$/.test(Q.sr || '') ? Q.sr : 'x'), 'warn');
+  else if (ed !== null) row('Arrived in bulk', 'nothing: built a shape at a time', 'good');
   row('Shapes', String(totalNodes()) + (TABS.length > 1 ? ' (' + TABS[0].S.nodes.length + ' in the main chart, the rest in ' + (TABS.length - 1) + (TABS.length === 2 ? ' function: ' : ' functions: ') + TABS.slice(1).map(function (t) { return t.name || '(no name)'; }).join(', ') + ')' : ''));
   if (problems.length) row('Checks', problems.length + (problems.length === 1 ? ' problem' : ' problems') + ' (listed at the right); the chart cannot run', 'warn');
   else row('Checks', 'nothing to fix', 'good');
@@ -1977,7 +2014,10 @@ function keepWorking() {
   var key = keyFor(base), had = null;
   try { had = localStorage.getItem(key); } catch (e) {}
   if (had && had !== JSON.stringify(toChart()) && !confirm('This browser already has a saved chart for this prompt. Replace it with this one?')) return;
+  var same = had === JSON.stringify(toChart());
   try { localStorage.setItem(key, JSON.stringify(toChart())); } catch (e) {}
+  // the chart arrives whole from the link, unless this browser already held this very chart (the student's own, being carried on)
+  if (!same) { try { localStorage.setItem(metaKey(key), JSON.stringify({ e: 0, k: totalNodes(), s: 'l' })); } catch (e) {} }
   var parts = ['v=1']; Object.keys(base).forEach(function (k) { parts.push(k + '=' + encodeURIComponent(base[k])); });
   location.hash = parts.join('&');       // the hashchange reloads the page
 }
@@ -2388,7 +2428,7 @@ function leaveDemo(fromHere) {
     var mine = null; try { mine = JSON.parse(had); } catch (e) {}
     if (mine && mine.nodes && mine.nodes.length <= 2 && !(mine.edges || []).length) had = null;      // an untouched new chart is nothing to lose
     if (had && had !== chart && !confirm('This browser already has a chart you saved for this prompt. Replace it with the demo\u2019s chart so far?')) return;
-    try { localStorage.setItem(key, chart); } catch (e) {}
+    try { localStorage.setItem(key, chart); localStorage.setItem(metaKey(key), JSON.stringify({ e: 0, k: DF[dAt].chart.nodes.length, s: 'd' })); } catch (e) {}
   }
   demoPlay(false); resetRun(); testRes = null;
   if (dGhost) { dGhost.remove(); dGhost = null; }
@@ -2401,7 +2441,7 @@ function leaveDemo(fromHere) {
   Q = { b: Q.b };
   setPrompt();                                   // picks test values and writes the ordinary link for this prompt
   openWork();
-  if (fromHere && !had) { try { if (localStorage.getItem(key) !== chart) { fromChart(JSON.parse(chart)); commit(); } } catch (e) {} }   // storage is off: still carry the chart over
+  if (fromHere && !had) { try { if (localStorage.getItem(key) !== chart) { fromChart(JSON.parse(chart)); pendingSrc = 'd'; lastCount = 0; commit(); } } catch (e) {} }   // storage is off: still carry the chart over
   DOJO.savedKeyOk().then(function (ok) { if (ok) setInstructor(true); });
 }
 function openDemo() {
@@ -2450,7 +2490,7 @@ function openDemo() {
 })();
 
 /* for the next build steps (running, submitting) and for trying things in the console */
-window.FLOWEDIT = { chart: toChart, load: function (c) { fromChart(c); sel = null; commit(); } };
+window.FLOWEDIT = { chart: toChart, load: function (c) { fromChart(c); sel = null; pendingSrc = 'x'; lastCount = 0; commit(); } };      // a chart loaded whole is recorded as arriving in one step
 })();
 </script>
 </body>

@@ -787,6 +787,45 @@ OPENING A FLOWGORITHM FILE (as built)
   it needs more than 150 shapes altogether. Opening a file
   replaces the chart on the canvas after asking, and can be undone.
 
+HOW A CHART WAS BUILT: THE RECORD IN A SUBMISSION (built December 2026)
+-----------------------------------------------------------------------
+Why: a Flowgorithm file is text that a program can write, so a chart
+could be generated elsewhere and opened here with no drawing at all. The
+same goes for any way a whole chart arrives at once.
+
+- NO FILE INTO AN ASSIGNMENT. On a page opened from an assignment link
+  the "Open Flowgorithm file" button is not shown and a file is refused
+  with a message. Files still open in Free drawing and in practice.
+- A RECORD IS KEPT beside each saved chart, in the browser only:
+  - how many changes were made (each shape placed, text typed, arrow
+    drawn, move);
+  - the most shapes that ever arrived in one step from outside the
+    page's own drawing tools, and where from: a Flowgorithm file, a
+    submitted chart's link ("Keep working on this chart"), a demo ("Try
+    it from here"), or some other way.
+  Putting in a shape, an If or a Loop adds at most two shapes and is not
+  bulk. Copying and pasting your own shapes is not counted, but shapes
+  that arrived in bulk stay marked when copied into another chart. Undo
+  takes the record back with the chart, and Start over clears it, since
+  the shapes are gone too.
+- IN THE SUBMISSION. The record travels in the sealed link (ed, bk, sr)
+  and the instructor view shows two rows: "Changes made" (flagged when
+  there are fewer changes than shapes, which drawing cannot produce) and
+  "Arrived in bulk" (what and from where, or "nothing: built a shape at
+  a time"). Read with "Time between", already shown.
+- THE STUDENT IS TOLD. Before the link is made, the submit box says
+  "Your instructor will see that 14 shapes were opened from a
+  Flowgorithm file, not built here a shape at a time."
+- "Keep working on this chart" on a submitted link marks the chart as
+  carried over from a link, unless this browser already holds that very
+  chart (a student carrying on with their own).
+- LIMITS, stated plainly. The record contains nothing personal. It is a
+  flag for the instructor to weigh, not proof: the seal stops casual
+  editing of a link but is not cryptography, and a student with
+  programming skill could alter what the browser stores. A chart copied
+  out by hand, shape by shape, from an answer made elsewhere looks like
+  any other hand-built chart, apart from how little time it took.
+
 HOW ARROWS ARE DRAWN (as built)
 -------------------------------
 - An arrow normally leaves from the side of its shape that faces where
