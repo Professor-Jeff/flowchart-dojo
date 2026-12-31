@@ -480,6 +480,7 @@ not collide with fields dojo-core.js already gives meaning to):
   s      practice seed that sets that prompt's test values
   q      an authored prompt with its tests, packed
   nd     1 when the Decision shape is hidden ("no decisions")
+  fr     1 on a shared-computer link (work is kept in the tab only)
   lock   1 on an assignment link
   name   the student's name
   p      1 on a submission link (opens the read-only view)
@@ -496,6 +497,25 @@ not collide with fields dojo-core.js already gives meaning to):
   people honest; someone who reads the page's code can forge it.
 - Work in progress on an assignment link is saved in the browser's local
   storage, keyed by the prompt, and restored on reload.
+- SHARED COMPUTERS (built December 2026). An assignment can be marked
+  "Shared computers" in the instructor form (a tick box, carried in the
+  link as fr=1 and sealed into the submission). On such a link:
+    - the chart, its build record and the first-opened time are kept in
+      the tab's own storage (sessionStorage), not in local storage. A
+      reload keeps them; closing the tab, or opening the link in another
+      tab or after another student, starts from an empty canvas;
+    - nothing saved earlier in that browser is read;
+    - the name typed at Submit is neither remembered nor filled in;
+    - a line under the prompt tells the student the chart is kept only
+      while the tab is open;
+    - the instructor view of the submission has a row saying so.
+  Why not "clear on load": the page cannot tell the same student
+  reloading from the next student sitting down, so wiping on every load
+  would lose work on an accidental refresh. Off by default: for homework
+  the lasting save is the kinder choice. Limits: a student who removes
+  fr=1 from the address gets the lasting save back (and the submission
+  then shows no shared-computer row); a browser's "reopen closed tab" or
+  "duplicate tab" can bring a tab's storage back.
 - Submit asks for a name, then shows the link with a Copy button.
   Submitting with failing tests or warnings is allowed, with a notice.
 

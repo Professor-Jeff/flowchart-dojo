@@ -144,6 +144,7 @@
   /* prompt */
   #pickBar { margin: .1rem 0 .5rem; }
   #promptBox { background: var(--card); border: 1px solid var(--line); border-left: 5px solid var(--accent); border-radius: 8px; padding: .55rem .8rem; margin-bottom: .4rem; }
+  #freshBadge { margin: .45rem 0 0; padding: .3rem .5rem; font-size: .88rem; background: #eef6ff; border: 1px solid #9cc3ee; border-radius: 6px; }
   #cppBadge { margin: .45rem 0 0; padding: .3rem .5rem; font-size: .88rem; background: #fff7e6; border: 1px solid #f0c36d; border-radius: 6px; }
   #cppBadge code, #runNotes code { font: 13px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
   #runNotes { margin: .35rem 0 0; padding: 0; list-style: none; font-size: .85rem; }
@@ -262,6 +263,7 @@
   <div id="promptBox">
     <h2 id="pTitle"></h2>
     <div class="prompt" id="pText"></div>
+    <p id="freshBadge" hidden><b>Shared-computer link:</b> your chart is kept only while this tab stays open. Create your submission link before you close it.</p>
     <p id="cppBadge" hidden><b>C++ arithmetic</b> is on: a number written without a decimal point is a whole number, and <code>/</code> between two whole numbers drops the fraction. <code>7 / 2</code> is 3; <code>7.0 / 2</code> is 3.5.</p>
   </div>
   <p class="meta" id="howTo"><b>Drag</b> a shape onto the canvas (or click it), <b>double-click</b> a shape to type in it, and <b>drag from a dot</b> on a shape to another shape to draw an arrow. Then <b>Step</b> through it<span id="howTests">, and <b>Run tests</b></span>. New here? <a href="#demo=1&amp;b=evenodd" target="_blank" rel="noopener" id="demoLink">Watch a demo</a>.</p>
@@ -276,6 +278,7 @@
         <label>Prompt <span class="meta" id="aCount" style="font-weight:400"></span><textarea id="aText" maxlength="800" rows="6"></textarea></label>
         <p class="meta" style="margin:.2rem 0 .5rem">Formatting: <code>**bold**</code>, <code>*italic*</code>, <code>`code`</code>, list lines starting <code>- </code> or <code>1. </code> (press <b>Tab</b> on one to indent it into a sublist, <b>Shift+Tab</b> to bring it back), and a line of <code>```</code> before and after output to show exactly. The preview below shows what students see.</p>
         <label class="chk"><input type="checkbox" id="aNd"> No decisions (hide the Decision shape from students)</label>
+        <label class="chk"><input type="checkbox" id="aFr"> Shared computers (a student's chart is kept only while their tab is open; nothing is left in the browser for the next person)</label>
         <label class="chk"><input type="checkbox" id="aCx"> C++ arithmetic (<code>7 / 2</code> is 3 and <code>7.0 / 2</code> is 3.5; <code>div</code> and <code>mod</code> round toward zero)</label>
       </div>
       <div>
@@ -465,6 +468,9 @@ var readOnly = false;                   // true when the link is a submitted cha
 var workKey = 'flow_work|draft';       // where this prompt's chart is kept in the browser
 var noDecision = Q.nd === '1';
 var cpp = Q.cx === '1';                 // C++ arithmetic: 7 / 2 is 3 and 7.0 / 2 is 3.5 (see flow-core.js)
+var fresh = Q.fr === '1';               // shared computers: work lives in this tab only, and nothing saved earlier is read
+/* where work is kept: the browser's lasting store, or this tab's own when the link says the computer is shared */
+function store(fr) { return (fr === undefined ? fresh && !authoring : fr) ? window.sessionStorage : window.localStorage; }
 function runOpts(more) { var o = { noDecision: noDecision, cpp: cpp }; for (var k in more || {}) o[k] = more[k]; return o; }
 
 var svg = $('canvas'), scroller = $('scroller'), editor = $('editor');
@@ -561,15 +567,15 @@ var undoStack = [], redoStack = [], last = '', lastSig = '';
    unless what was copied had itself arrived in bulk. Undo takes the record back with the chart. */
 var META = { e: 0, k: 0, s: '' }, lastCount = 0, pendingSrc = '', ownPaste = false, BULK = 2;
 function metaKey(key) { return 'flow_meta|' + key; }
-function saveMeta() { if (readOnly || authoring) return; try { localStorage.setItem(metaKey(workKey), JSON.stringify(META)); } catch (e) {} }
-function readMeta(key) { var m = null; try { m = JSON.parse(localStorage.getItem(metaKey(key))); } catch (e) {} return m && typeof m === 'object' ? { e: Number(m.e) || 0, k: Number(m.k) || 0, s: /^[fldx]$/.test(m.s) ? m.s : '' } : { e: 0, k: 0, s: '' }; }
+function saveMeta() { if (readOnly || authoring) return; try { store().setItem(metaKey(workKey), JSON.stringify(META)); } catch (e) {} }
+function readMeta(key) { var m = null; try { m = JSON.parse(store().getItem(metaKey(key))); } catch (e) {} return m && typeof m === 'object' ? { e: Number(m.e) || 0, k: Number(m.k) || 0, s: /^[fldx]$/.test(m.s) ? m.s : '' } : { e: 0, k: 0, s: '' }; }
 function bulkWords(k, src) {
   return k + (k === 1 ? ' shape was ' : ' shapes were ') + (src === 'f' ? 'opened from a Flowgorithm file' : src === 'l' ? 'carried over from a submitted chart\u2019s link' : src === 'd' ? 'carried over from a demo' : 'added in a single step, not drawn with the page\u2019s tools');
 }
 function snap() { return JSON.stringify({ cur: cur, tabs: TABS, meta: META }); }      // everything, which tab was showing, and how it was built
 function docSig() { return JSON.stringify(TABS); }                        // the charts alone: changing tab is not a change to them
 function mark() { last = snap(); lastSig = docSig(); lastCount = totalNodes(); }
-function save() { if (readOnly) return; try { localStorage.setItem(workKey, JSON.stringify(toChart())); } catch (e) {} saveMeta(); }
+function save() { if (readOnly) return; try { store().setItem(workKey, JSON.stringify(toChart())); } catch (e) {} saveMeta(); }
 /* call after every finished change */
 function commit() {
   var now = docSig();
@@ -1816,8 +1822,8 @@ window.addEventListener('resize', render);
 function writeHash() {
   if (readOnly || Q.p || authoring) return;
   var parts = ['v=1'];
-  ['b', 's', 'q', 'nd', 'cx', 'lock'].forEach(function (k) { if (Q[k]) parts.push(k + '=' + encodeURIComponent(Q[k])); });
-  history.replaceState(null, '', Q.b || Q.q || Q.cx ? '#' + parts.join('&') : location.pathname + location.search);
+  ['b', 's', 'q', 'nd', 'cx', 'fr', 'lock'].forEach(function (k) { if (Q[k]) parts.push(k + '=' + encodeURIComponent(Q[k])); });
+  history.replaceState(null, '', Q.b || Q.q || Q.cx || Q.fr ? '#' + parts.join('&') : location.pathname + location.search);
 }
 /* work out the prompt from the link, then open the chart saved for it */
 function keyFor(q) {
@@ -1854,7 +1860,7 @@ function showText(text) {
 }
 function showPrompt() {
   $('fprgBtn').hidden = !!Q.q && !authoring;      // no opening a file into an assignment
-  $('cppBadge').hidden = !cpp; $('arithSel').value = cpp ? '1' : '';
+  $('freshBadge').hidden = !fresh || readOnly || authoring; $('cppBadge').hidden = !cpp; $('arithSel').value = cpp ? '1' : '';
   $('howTests').hidden = !(PROMPT && PROMPT.tests.length);        // no tests, so nothing to run
   if (authoring) {
     $('pTitle').className = ''; $('pTitle').textContent = (PROMPT.title || '(no title yet)') + ' \u2014 preview';
@@ -1874,9 +1880,9 @@ function openWork() {
   closeEditor(false); resetRun(); testRes = null; sel = null; undoStack = []; redoStack = [];
   $('submitBox').hidden = true; $('linkArea').hidden = true; linkSnap = '';
   // t0: when this prompt was first opened in this browser (kept through reloads)
-  try { t0 = localStorage.getItem('flow_t0|' + workKey); if (!t0) { t0 = Date.now().toString(36); localStorage.setItem('flow_t0|' + workKey, t0); } } catch (e) { t0 = Date.now().toString(36); }
+  try { t0 = store().getItem('flow_t0|' + workKey); if (!t0) { t0 = Date.now().toString(36); store().setItem('flow_t0|' + workKey, t0); } } catch (e) { t0 = Date.now().toString(36); }
   var saved = null;
-  try { saved = JSON.parse(localStorage.getItem(workKey)); } catch (e) {}
+  try { saved = JSON.parse(store().getItem(workKey)); } catch (e) {}
   if (saved && saved.nodes && saved.nodes.length) fromChart(saved); else blank();
   META = saved && saved.nodes && saved.nodes.length ? readMeta(workKey) : { e: 0, k: 0, s: '' };
   if (noDecision && !authoring) eachTab(function () { S.nodes.filter(function (n) { return n.kind === 'decision'; }).forEach(function (n) { removeNode(n.id); }); });
@@ -1910,7 +1916,7 @@ function openWork() {
    Everything rides after the # (never sent to a server): the prompt, the
    chart, the name, two timestamps and a seal. Pass/fail is NOT in the link:
    whoever opens it runs the tests again.                                    */
-var FIELDS = ['v', 'b', 's', 'q', 'nd', 'cx', 'lock', 't0', 'name', 'p', 'at', 'ed', 'bk', 'sr', 'a'];   // order in the link; all of them are sealed
+var FIELDS = ['v', 'b', 's', 'q', 'nd', 'cx', 'fr', 'lock', 't0', 'name', 'p', 'at', 'ed', 'bk', 'sr', 'a'];   // order in the link; all of them are sealed
 var SEALER = DOJO.makeSealer([110, 106, 108, 108, 106, 127, 127, 127, 126, 103, 96, 97, 122, 126, 124, 106, 121, 125, 102, 111].map(function (c) { return String.fromCharCode(c ^ 0x2b); }).join(''), FIELDS);
 var t0 = '';
 
@@ -1928,7 +1934,7 @@ $('submitBtn').onclick = function () {
   closeEditor(true);
   $('submitBox').hidden = !$('submitBox').hidden;
   if ($('submitBox').hidden) return;
-  if (!$('nameInput').value) { try { $('nameInput').value = localStorage.getItem('flow_name') || ''; } catch (e) {} }
+  if (!$('nameInput').value && !fresh) { try { $('nameInput').value = localStorage.getItem('flow_name') || ''; } catch (e) {} }
   submitNotes(); $('nameInput').focus(); $('submitBox').scrollIntoView({ behavior: 'smooth', block: 'nearest' });
 };
 $('makeLinkBtn').onclick = function () {
@@ -1936,10 +1942,10 @@ $('makeLinkBtn').onclick = function () {
   var name = $('nameInput').value.replace(/\s+/g, ' ').trim();
   $('nameInput').classList.toggle('need', !name);
   if (!name) { $('nameInput').focus(); return; }
-  try { localStorage.setItem('flow_name', name); } catch (e) {}
+  if (!fresh) { try { localStorage.setItem('flow_name', name); } catch (e) {} }   // a shared computer keeps no name
   var shot = docSig();
   FLOWPACK.packChart(toChart()).then(function (a) {
-    var q = { v: '1', b: Q.b, s: Q.s, q: Q.q, nd: Q.nd, cx: Q.cx, lock: Q.lock, t0: t0, name: name, p: '1', at: Date.now().toString(36), ed: String(META.e), bk: META.k > BULK || META.s ? String(META.k) : undefined, sr: META.s || undefined, a: a };
+    var q = { v: '1', b: Q.b, s: Q.s, q: Q.q, nd: Q.nd, cx: Q.cx, fr: Q.fr, lock: Q.lock, t0: t0, name: name, p: '1', at: Date.now().toString(36), ed: String(META.e), bk: META.k > BULK || META.s ? String(META.k) : undefined, sr: META.s || undefined, a: a };
     var link = location.origin + location.pathname + DOJO.buildHash(q, FIELDS, SEALER.seal);
     if (link.length > LIMITS.link) {
       $('linkArea').hidden = true; linkSnap = '';
@@ -1962,7 +1968,7 @@ $('openLinkBtn').onclick = function () { window.open($('submitLink').value, '_bl
 $('clearLink').onclick = function (ev) {
   ev.preventDefault();
   if (!confirm('Remove every chart and the name saved by this page in this browser? This cannot be undone.')) return;
-  try { Object.keys(localStorage).forEach(function (k) { if (k.indexOf('flow_') === 0) localStorage.removeItem(k); }); } catch (e) {}
+  try { [localStorage, sessionStorage].forEach(function (st) { Object.keys(st).forEach(function (k) { if (k.indexOf('flow_') === 0) st.removeItem(k); }); }); } catch (e) {}
   readOnly = true;      // so nothing is saved again on the way out
   location.reload();
 };
@@ -1991,6 +1997,7 @@ function renderSummary() {
   row('Taken from', Q.q ? (Q.lock === '1' ? 'an assignment link' : 'an authored prompt link (not marked as an assignment)') : Q.b ? 'a built-in practice prompt (seed ' + (Q.s || '?') + ')' : 'the blank page');
   if (Q.nd === '1') row('Option', 'no Decision shapes');
   row('Arithmetic', Q.cx === '1' ? 'C++ rules: 7 / 2 is 3, and 7.0 / 2 is 3.5' : 'standard: 7 / 2 is 3.5');
+  if (Q.fr === '1') row('Kept', 'in the student\u2019s tab only (shared-computer link)');
   row('Seal', sealBad ? 'does not match' : 'intact', sealBad ? 'warn' : 'good');
   var a = DOJO.toDate(Q.t0), b = DOJO.toDate(Q.at);
   row('First opened', a ? a.toLocaleString() : 'not recorded');
@@ -2015,14 +2022,14 @@ function renderSummary() {
   add(box, 'p', 'This is a read-only view. Step, Run and the tests work; the chart cannot be changed here.' + (instructor ? ' Instructor view.' : ''), 'meta');
 }
 function keepWorking() {
-  var base = {}; ['b', 's', 'q', 'nd', 'cx', 'lock'].forEach(function (k) { if (Q[k]) base[k] = Q[k]; });
+  var base = {}; ['b', 's', 'q', 'nd', 'cx', 'fr', 'lock'].forEach(function (k) { if (Q[k]) base[k] = Q[k]; });
   var key = keyFor(base), had = null;
-  try { had = localStorage.getItem(key); } catch (e) {}
+  var st = null; try { st = store(base.fr === '1'); had = st.getItem(key); } catch (e) {}
   if (had && had !== JSON.stringify(toChart()) && !confirm('This browser already has a saved chart for this prompt. Replace it with this one?')) return;
   var same = had === JSON.stringify(toChart());
-  try { localStorage.setItem(key, JSON.stringify(toChart())); } catch (e) {}
+  try { st.setItem(key, JSON.stringify(toChart())); } catch (e) {}
   // the chart arrives whole from the link, unless this browser already held this very chart (the student's own, being carried on)
-  if (!same) { try { localStorage.setItem(metaKey(key), JSON.stringify({ e: 0, k: totalNodes(), s: 'l' })); } catch (e) {} }
+  if (!same) { try { st.setItem(metaKey(key), JSON.stringify({ e: 0, k: totalNodes(), s: 'l' })); } catch (e) {} }
   var parts = ['v=1']; Object.keys(base).forEach(function (k) { parts.push(k + '=' + encodeURIComponent(base[k])); });
   location.hash = parts.join('&');       // the hashchange reloads the page
 }
@@ -2100,10 +2107,10 @@ function readForm() {
     var ta = li.querySelectorAll('textarea');
     return { in: linesOf(ta[0].value, true), out: linesOf(ta[1].value, false) };
   }).filter(function (t) { return typeof t.fn === 'string' ? t.fn || t.given.length || t.result || t.after : t.in.length || t.out.length; });   // a row left wholly blank is not a test
-  return { title: $('aTitle').value.replace(/\s+/g, ' ').trim(), text: $('aText').value.trim(), tests: tests, nd: $('aNd').checked, cx: $('aCx').checked };
+  return { title: $('aTitle').value.replace(/\s+/g, ' ').trim(), text: $('aText').value.trim(), tests: tests, nd: $('aNd').checked, cx: $('aCx').checked, fr: $('aFr').checked };
 }
 function fillForm(f) {
-  $('aTitle').value = f.title || ''; $('aText').value = f.text || ''; $('aNd').checked = !!f.nd; $('aCx').checked = !!f.cx;
+  $('aTitle').value = f.title || ''; $('aText').value = f.text || ''; $('aNd').checked = !!f.nd; $('aCx').checked = !!f.cx; $('aFr').checked = !!f.fr;
   $('aTests').textContent = '';
   (f.tests || []).slice(0, LIMITS.tests).forEach(addTestRow);
 }
@@ -2223,7 +2230,7 @@ $('aMake').onclick = function () {
   f.tests.forEach(function (t) { if (typeof t.fn === 'string' ? t.result === '' && !t.after : !t.out.length) empty++; });
   if (empty) { aSay(empty + (empty === 1 ? ' test has' : ' tests have') + ' nothing to expect yet. Fill in the expected output or result (or use the Fill button), or remove the test.', 'bad'); return; }
   FLOWPACK.packPrompt(f).then(function (q) {
-    var link = location.origin + location.pathname + '#v=1&q=' + q + (f.nd ? '&nd=1' : '') + (f.cx ? '&cx=1' : '') + '&lock=1';
+    var link = location.origin + location.pathname + '#v=1&q=' + q + (f.nd ? '&nd=1' : '') + (f.cx ? '&cx=1' : '') + (f.fr ? '&fr=1' : '') + '&lock=1';
     $('aLink').value = link; $('aLinkArea').hidden = false; $('aCopyMsg').textContent = '';
     var notes = [link.length.toLocaleString() + ' characters.'];
     if (!f.tests.length) notes.push('It has no tests: students build, run and submit, and you assess each chart yourself.');
@@ -2251,7 +2258,7 @@ $('aLoadBtn').onclick = function () {
   var now = readForm();
   if ((now.title || now.text) && !confirm('Replace the title, prompt and tests in the form with the ones from this link?')) return;
   FLOWPACK.unpackPrompt(q.q).then(function (p) {
-    fillForm({ title: p.title, text: p.text, tests: p.tests, nd: q.nd === '1', cx: q.cx === '1' });
+    fillForm({ title: p.title, text: p.text, tests: p.tests, nd: q.nd === '1', cx: q.cx === '1', fr: q.fr === '1' });
     $('aLoad').value = ''; clearTimeout(aTimer); applyForm(); $('aLinkArea').hidden = true;
     aSay('Loaded “' + p.title + '” with ' + p.tests.length + (p.tests.length === 1 ? ' test.' : ' tests.') + ' Change what you like, then create a new link. Links already posted are not changed.', 'ok');
   }, function () { aSay('That link is damaged: its prompt could not be read.', 'bad'); });
