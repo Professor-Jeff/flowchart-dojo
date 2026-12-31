@@ -766,6 +766,64 @@ test('ToUpper, ToLower, Find and Mid', function () {
   assert.ok(/Mid needs a whole number for the place to start, but got 1\.0/.test(cppRun(['Mid("abc", 1.0, 1)']).out));
 });
 
+/* ---- tests of one function ---- */
+test('runCase runs either kind of test, and a function test says how the call reads', function () {
+  var big = box('largest', [N('start', 'items'), N('process', 'best \u2190 items[0]\ni \u2190 1'), N('decision', 'i < Size(items)'), N('decision', 'items[i] > best'), N('process', 'best \u2190 items[i]'), N('process', 'i \u2190 i + 1'), N('end', 'best')]);
+  big.edges = [{ from: 0, port: 0, to: 1 }, { from: 1, port: 0, to: 2 }, { from: 2, port: 0, to: 3 }, { from: 3, port: 0, to: 4 }, { from: 4, port: 0, to: 5 }, { from: 3, port: 1, to: 5 }, { from: 5, port: 0, to: 2 }, { from: 2, port: 1, to: 6 }];
+  var pair = box('ends', [N('start', 'items'), N('end', '[items[0], items[Size(items) - 1]]')]);
+  var quiet = box('quiet', [N('start', 'x'), N('output', 'x'), N('end', '')]);
+  var c = withBoxes(chain([N('start'), N('input', 'n'), N('output', 'n + 1'), N('end')]), [big, pair, quiet, SQUARE()]);
+  var r = FLOW.runCase(c, { fn: 'largest', given: ['[3, 9, 2]'], result: '9' });
+  assert.strictEqual(r.pass, true); assert.strictEqual(r.fn, true); assert.strictEqual(r.call, 'largest([3, 9, 2])'); assert.strictEqual(r.wantText, '9'); assert.strictEqual(r.gotText, '9');
+  r = FLOW.runCase(c, { fn: 'largest', given: ['["pear", "apple"]'], result: 'pear' });
+  assert.strictEqual(r.pass, true); assert.strictEqual(r.call, 'largest(["pear", "apple"])'); assert.strictEqual(r.wantText, '"pear"');
+  r = FLOW.runCase(c, { fn: 'largest', given: ['[3, 9, 2]'], result: '3' });
+  assert.strictEqual(r.pass, false); assert.strictEqual(r.why, 'mismatch'); assert.strictEqual(r.gotText, '9');
+  // a list as the result; a number is not the text of that number
+  assert.strictEqual(FLOW.runCase(c, { fn: 'ends', given: ['[4, 5, 6]'], result: '[4, 6]' }).pass, true);
+  assert.strictEqual(FLOW.runCase(c, { fn: 'ends', given: ['[4, 5, 6]'], result: '[4, 5]' }).pass, false);
+  assert.strictEqual(FLOW.runCase(c, { fn: 'square', given: ['4'], result: '16' }).pass, true);
+  assert.strictEqual(FLOW.runCase(c, { fn: 'square', given: ['4'], result: '"16"' }).pass, false);
+  assert.strictEqual(FLOW.runCase(c, { fn: 'square', given: ['0.1'], result: '0.01' }).pass, true);        // within a hair
+  // what can go wrong, each with its reason
+  r = FLOW.runCase(c, { fn: 'smallest', given: ['[1]'], result: '1' });
+  assert.strictEqual(r.why, 'blocked'); assert.strictEqual(r.problems[0].code, 'no-box');
+  r = FLOW.runCase(c, { fn: 'square', given: ['1', '2'], result: '1' });
+  assert.strictEqual(r.why, 'blocked'); assert.strictEqual(r.problems[0].code, 'givens');
+  assert.strictEqual(FLOW.runCase(c, { fn: 'quiet', given: ['1'], result: '1' }).why, 'no-result');
+  r = FLOW.runCase(c, { fn: 'largest', given: ['[]'], result: '1' });
+  assert.strictEqual(r.why, 'error'); assert.ok(/the list is empty/.test(r.error.msg)); assert.strictEqual(r.error.box, 0);
+  // a function name must match exactly, capitals included
+  assert.strictEqual(FLOW.runCase(c, { fn: 'Largest', given: ['[1]'], result: '1' }).why, 'blocked');
+  // the other kind of test still goes through the whole chart
+  r = FLOW.runCase(c, { in: ['4'], out: ['5'] });
+  assert.strictEqual(r.pass, true); assert.strictEqual(r.fn, undefined);
+  // under C++ arithmetic the given values follow its rule: 7.0 is a decimal
+  var half = withBoxes(chain([N('start'), N('end')]), [box('half', [N('start', 'n'), N('end', 'n / 2')])]);
+  assert.strictEqual(FLOW.runCase(half, { fn: 'half', given: ['7'], result: '3' }, { cpp: true }).pass, true);
+  assert.strictEqual(FLOW.runCase(half, { fn: 'half', given: ['7.0'], result: '3.5' }, { cpp: true }).pass, true);
+  assert.strictEqual(FLOW.runCase(half, { fn: 'half', given: ['7'], result: '3.5' }).pass, true);
+});
+test('a function test can be stepped through: the run begins in the function', function () {
+  var c = withBoxes(chain([N('start'), N('output', '"main"'), N('end')]), [SQUARE()]);
+  var run = FLOW.startCase(c, { fn: 'square', given: ['5'], result: '25' }, { interactive: true });
+  assert.strictEqual(run.entry, 0); assert.strictEqual(run.box, 0); assert.deepStrictEqual(run.vars.n === undefined ? Object.keys(run.vars).length : 1, 1);
+  FLOW.finish(run);
+  assert.strictEqual(run.status, 'done'); assert.strictEqual(run.result, 25); assert.deepStrictEqual(run.out, []);
+  var whole = FLOW.startCase(c, { in: [], out: ['main'] }, { interactive: true });
+  assert.strictEqual(whole.entry, null); assert.deepStrictEqual(FLOW.finish(whole).out, ['main']);
+});
+test('values written in a test: lists, and what cannot be read is left as text', function () {
+  assert.deepStrictEqual(FLOW.readValue('[1, "a", true, [2]]'), [1, 'a', true, [2]]);
+  assert.deepStrictEqual(FLOW.readValue(' [] '), []);
+  assert.strictEqual(FLOW.readValue('[1, 2'), '[1, 2');
+  assert.strictEqual(FLOW.readValue('[x]'), '[x]');                // a name has no value in a test
+  assert.strictEqual(FLOW.readValue('[1] + [2]'), '[1] + [2]');
+  assert.strictEqual(FLOW.readValue('5'), 5); assert.strictEqual(FLOW.readValue('"5"'), '5');
+  assert.strictEqual(FLOW.show(FLOW.readValue('[1.0, 2]', true)), '[1.0, 2]');
+  assert.strictEqual(FLOW.sameValue([1, [2, 'a']], [1, [2, 'a']]), true); assert.strictEqual(FLOW.sameValue([1, 2], [1, 2, 3]), false); assert.strictEqual(FLOW.sameValue(1, '1'), false);
+});
+
 /* ---- C++ arithmetic (opts.cpp) ---- */
 function cppRun(nodes, inputs, off) {
   var r = FLOW.finish(FLOW.start(chain([N('start')].concat(nodes.map(function (x) { return typeof x === 'string' ? N('output', x) : x; })).concat([N('end')])), { inputs: inputs || [], cpp: !off }));

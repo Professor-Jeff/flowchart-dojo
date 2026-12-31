@@ -235,7 +235,9 @@
   #aTests { margin: .3rem 0 0; padding-left: 1.4rem; }
   #aTests li { margin-bottom: .5rem; }
   #aTests .pair { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto; gap: .5rem; align-items: start; }
-  #aTests .pair span { font-size: .8rem; color: var(--muted); }
+  #aTests .pair span { font-size: .8rem; color: var(--muted); display: block; }
+  #aTests li[data-kind="fn"] .pair { background: #f6f3ff; border-radius: 6px; padding: .35rem .45rem; }
+  #aTests li[data-kind="fn"] textarea { margin-bottom: 0; }
   #aTests .note { color: var(--bad); font-size: .85rem; }
   #aMsg { font-size: .92rem; min-height: 1.2rem; margin: .5rem 0 0; }
   #aMsg.bad { color: var(--bad); font-weight: 600; } #aMsg.ok { color: var(--ok); }
@@ -280,7 +282,7 @@
         <label style="margin:0">Test cases <span class="meta" style="font-weight:400">Optional. One value per line. Students can see every test.</span></label>
         <p class="meta" id="aNone" style="margin:.3rem 0 .5rem">No tests. Students build, run and submit their chart, and you assess it yourself. Add a test only when the output can be checked exactly.</p>
         <ol id="aTests"></ol>
-        <div class="row"><button id="aAdd">Add a test</button><button id="aFill" title="Run the chart on the canvas with each test's inputs and write what it outputs into Expected output">Fill expected output from my chart</button></div>
+        <div class="row"><button id="aAdd" title="A test of the whole chart: what is typed in, and what it should write">Add a test</button><button id="aAddFn" title="A test of one function: the values it is given, and what it should return. Students see the call, like max2(3, 9).">Add a function test</button><button id="aFill" title="Run the chart on the canvas with each test's inputs and write what it outputs into Expected output">Fill expected output from my chart</button></div>
       </div>
     </div>
     <p class="meta">The prompt and any tests above are live on this page: if you add tests, draw a reference chart on the canvas below and press Run tests to confirm they are passable. The reference chart stays in this browser and is not put in the link.</p>
@@ -385,6 +387,7 @@
           <tr><td><b>Keys</b></td><td>Delete removes the selection, Enter edits, arrow keys nudge a shape, ⌘Z / Ctrl+Z undoes.</td></tr>
           <tr><td><b>Build in place</b></td><td>Right-click an arrow (or double-click it) to put a shape on it, already wired in. <b>If</b> and <b>Loop</b> put in the whole pattern.</td></tr>
           <tr><td><b>Functions</b></td><td><b>+ Function</b> adds a function on its own tab: a small chart with a name. Its Start lists what it is <i>given</i> (<code>a, b</code>; in textbooks, its <i>parameters</i>) and it finishes at a <b>Return</b>, which says the one value it hands back (<code>a + b</code>). A function can have several Returns, one for each way out. Call it by name wherever a value goes: <code>m ← max2(x, y)</code>. A function whose Return is empty returns nothing, and is called on a line of its own in a Process.</td></tr>
+          <tr><td><b>Tests of a function</b></td><td>A test can check one function by itself. It shows a call, such as <code>largest([3, 9, 2])</code>, and the value the function should return. To pass it, your chart needs a function with exactly that name that returns that value. <b>Step through</b> on such a test walks through the function alone, starting with the values the test hands it.</td></tr>
           <tr><td><b>Shape menu</b></td><td>Right-click a shape to change what kind it is, or to delete it and join the arrows round it. The same menu: the <b>More…</b> button, a long press on a touch screen, or the menu key.</td></tr>
           <tr><td><b>Selecting</b></td><td>Drag across the empty background to draw a rectangle round shapes and select them. ⌘A / Ctrl+A selects every shape; Shift-click adds a shape or takes it out. Selected shapes move, nudge and delete together.</td></tr>
           <tr><td><b>Copy and paste</b></td><td>⌘C / Ctrl+C copies the selected shapes with the arrows between them, ⌘X / Ctrl+X cuts, ⌘D / Ctrl+D makes a copy beside them, and ⌘V / Ctrl+V pastes under the pointer. Paste with the pointer on an arrow (or with an arrow selected, or from the arrow's menu) and the copy is wired into that arrow when it has one way in and one way out; otherwise it is left loose for you to wire. The same commands are in the right-click menu. Copies can be carried between the main chart and a function. Start is never copied.</td></tr>
@@ -429,8 +432,8 @@
 <footer>Your chart is saved in this browser only. Nothing is sent anywhere.<span id="clearWrap"> · <a href="#" id="clearLink">Clear my saved work</a></span> · <a href="#" id="keyLink">instructor</a> <span id="keyBox" hidden><input type="password" id="keyInput" placeholder="instructor key" aria-label="Instructor key"> <button id="keyGo">Unlock</button> <span id="keyMsg"></span></span></footer>
 
 <script src="dojo-core.js?v=1"></script>
-<script src="flow-core.js?v=13"></script>
-<script src="flow-pack.js?v=3"></script>
+<script src="flow-core.js?v=14"></script>
+<script src="flow-pack.js?v=4"></script>
 <script src="flow-bank.js?v=2"></script>
 <script src="flow-demo.js?v=5"></script>
 <script src="flow-fprg.js?v=5"></script>
@@ -849,8 +852,7 @@ function followRun() {
   if (at !== null && runIds[cur]) reveal(runIds[cur][at]);
 }
 function startRun(caseNo) {
-  var given = caseNo === undefined ? [] : PROMPT.tests[caseNo].in;
-  var r = FLOW.start(toChart(), runOpts({ interactive: true, inputs: given }));
+  var r = caseNo === undefined ? FLOW.start(toChart(), runOpts({ interactive: true, inputs: [] })) : FLOW.startCase(toChart(), PROMPT.tests[caseNo], runOpts({ interactive: true }));
   if (r.status === 'blocked') return false;
   run = r; runIds = allIds(); runSig = logicSig(); runCase = caseNo === undefined ? null : caseNo;
   return true;
@@ -908,6 +910,7 @@ function renderSide() {
   var msg = '', cls = '';
   if (blocked) msg = 'Fix what is listed under Checks, then the chart can run.';
   else if (!run) msg = 'Press Step to walk through the chart one shape at a time, or Run to watch it go.';
+  else if (run.status === 'done' && run.entry !== null) { msg = 'Finished: ' + ((TABS[tabOf(run.entry)] || {}).name || 'the function') + (run.result === undefined ? ' returned nothing' : ' returned ' + FLOW.show(run.result)) + ' after ' + run.steps + ' steps.'; cls = 'ok'; }
   else if (run.status === 'done') { msg = 'Finished: reached End after ' + run.steps + ' steps.'; cls = 'ok'; }
   else if (run.status === 'error') { msg = 'Stopped at ' + runLabel(run.error.box, run.error.node) + ': ' + run.error.msg; cls = 'bad'; }
   else if (run.status === 'limit') { msg = 'Stopped after ' + run.steps.toLocaleString() + ' steps. This chart may loop forever.'; cls = 'bad'; }
@@ -964,6 +967,9 @@ function renderSide() {
 
 /* ================= test cases ================= */
 function why(r, t) {
+  if (r.why === 'blocked') return r.problems && r.problems.length && r.problems[0].code === 'no-box' ? 'There is no function called ' + t.fn + ' yet. Add it with + Function, and give it exactly that name.' : r.problems && r.problems.length && r.problems[0].code === 'givens' ? r.problems[0].msg.replace('the test hands it', 'this test hands it') : 'The chart cannot run yet.';
+  if (r.fn && r.why === 'no-result') return t.fn + ' returned nothing. Its Return must say the value to hand back.';
+  if (r.fn && r.why === 'mismatch') return t.fn + ' returned a different value.';
   if (r.why === 'error') return 'Stopped at ' + runLabel(r.error.box, r.error.node) + ': ' + r.error.msg;
   if (r.why === 'limit') return 'Ran ' + r.steps.toLocaleString() + ' steps without reaching End. It may loop forever.';
   if (r.line >= r.got.length) return r.got.length ? 'Your chart stopped writing after ' + r.got.length + (r.got.length === 1 ? ' line.' : ' lines.') : 'Your chart wrote nothing.';
@@ -988,10 +994,20 @@ function renderTests(blocked) {
     add(head, 'span', 'Test ' + (i + 1) + (r ? (r.pass ? ' passed' : ' failed') : ''));
     add(head, 'span', undefined, 'grow');
     var b = add(head, 'button', 'Step through');
-    b.title = 'Walk through the chart with this test\u2019s input values';
-    b.disabled = blocked;
+    b.title = FLOW.isFnTest(t) ? 'Walk through the function with the values this test hands it' : 'Walk through the chart with this test\u2019s input values';
+    b.disabled = blocked || (FLOW.isFnTest(t) && !TABS.some(function (tab, k) { return k > 0 && tab.name === t.fn; }));
     b.onclick = function () { closeEditor(true); resetRun(); if (startRun(i)) afterStep(); else render(); };
     var dl = add(li, 'dl', undefined, 'mono');
+    if (FLOW.isFnTest(t)) {                       // a test of one function: the call, what it should return, what it returned
+      add(dl, 'dt', 'call'); add(dl, 'dd', FLOW.callText(t, cpp));
+      add(dl, 'dt', 'expect'); add(dl, 'dd', FLOW.show(FLOW.readValue(t.result, cpp)));
+      if (r && !r.pass) {
+        if (r.why === 'mismatch') { add(dl, 'dt', 'yours'); add(add(dl, 'dd'), 'mark', r.gotText); }
+        add(li, 'div', why(r, t), 'why');
+      }
+      list.appendChild(li);
+      return;
+    }
     add(dl, 'dt', 'input'); add(dl, 'dd', t.in.length ? t.in.join(', ') : '(none)');
     add(dl, 'dt', 'expect'); add(dl, 'dd', t.out.join('\n'));
     if (r && !r.pass) {
@@ -1008,7 +1024,7 @@ $('testBtn').onclick = function () {
   closeEditor(true);
   if (!PROMPT || problems.length) return;
   var c = toChart();
-  testRes = PROMPT.tests.map(function (t) { return FLOW.runTest(c, t, runOpts()); });
+  testRes = PROMPT.tests.map(function (t) { return FLOW.runCase(c, t, runOpts()); });
   testSig = logicSig();
   render();
 };
@@ -1866,7 +1882,7 @@ function submitNotes() {
   var notes = [];
   if (problems.length) notes.push('Your chart has ' + problems.length + (problems.length === 1 ? ' thing' : ' things') + ' listed under Checks, so it cannot run yet. You can still submit it.');
   else if (PROMPT && PROMPT.tests.length) {
-    var c = toChart(), n = PROMPT.tests.filter(function (t) { return FLOW.runTest(c, t, runOpts()).pass; }).length;
+    var c = toChart(), n = PROMPT.tests.filter(function (t) { return FLOW.runCase(c, t, runOpts()).pass; }).length;
     if (n < PROMPT.tests.length) notes.push('Your chart passes ' + n + ' of the ' + PROMPT.tests.length + ' tests. You can still submit it.');
   }
   $('submitWarn').textContent = notes.join('\n'); $('submitWarn').className = '';
@@ -1971,7 +1987,7 @@ function openSubmission(chart) {
   fromChart(chart || { nodes: [], edges: [] });
   mark(); sel = null;
   showPrompt(); render(); homeView();
-  if (PROMPT && PROMPT.tests.length && !problems.length) { var c = toChart(); testRes = PROMPT.tests.map(function (t) { return FLOW.runTest(c, t, runOpts()); }); testSig = logicSig(); render(); }
+  if (PROMPT && PROMPT.tests.length && !problems.length) { var c = toChart(); testRes = PROMPT.tests.map(function (t) { return FLOW.runCase(c, t, runOpts()); }); testSig = logicSig(); render(); }
   renderSummary();
 }
 
@@ -1999,6 +2015,21 @@ var AUTHOR_KEY = 'flow_author', aTimer = null;
 function addTestRow(t) {
   if ($('aTests').children.length >= LIMITS.tests) return;
   var li = document.createElement('li'), pair = document.createElement('div'); pair.className = 'pair';
+  if (typeof t.fn === 'string') {                 // a test of one function: its name, what it is given, what it should return
+    li.dataset.kind = 'fn';
+    var left = document.createElement('div'), right = document.createElement('div');
+    function field(parent, caption, el, cls, value) { var sp = document.createElement('span'); sp.textContent = caption; el.className = cls + ' mono'; el.spellcheck = false; el.value = value; parent.appendChild(sp); parent.appendChild(el); return el; }
+    var nm = field(left, 'Function to test (its exact name)', document.createElement('input'), 'fnName', t.fn); nm.type = 'text'; nm.maxLength = LIMITS.boxName; nm.autocomplete = 'off';
+    var gv = field(left, 'Given values, one per line (a list as [3, 1, 2])', document.createElement('textarea'), 'fnGiven', (t.given || []).join('\n')); gv.rows = 2;
+    var rs = field(right, 'Should return', document.createElement('input'), 'fnResult', t.result === undefined ? '' : t.result); rs.type = 'text'; rs.autocomplete = 'off';
+    pair.appendChild(left); pair.appendChild(right);
+    var rmf = document.createElement('button'); rmf.textContent = 'Remove'; rmf.style.marginTop = '1.2rem';
+    rmf.onclick = function () { li.remove(); formChanged(); };
+    pair.appendChild(rmf); li.appendChild(pair);
+    var notef = document.createElement('div'); notef.className = 'note'; li.appendChild(notef);
+    $('aTests').appendChild(li);
+    return;
+  }
   function box(caption, value) {
     var d = document.createElement('div'), sp = document.createElement('span'), ta = document.createElement('textarea');
     sp.textContent = caption; ta.rows = 3; ta.className = 'mono'; ta.spellcheck = false; ta.value = value;
@@ -2019,9 +2050,10 @@ function linesOf(text, dropBlank) {
 }
 function readForm() {
   var tests = Array.prototype.map.call($('aTests').children, function (li) {
+    if (li.dataset.kind === 'fn') return { fn: li.querySelector('.fnName').value.trim(), given: linesOf(li.querySelector('.fnGiven').value, true), result: li.querySelector('.fnResult').value.trim() };
     var ta = li.querySelectorAll('textarea');
     return { in: linesOf(ta[0].value, true), out: linesOf(ta[1].value, false) };
-  }).filter(function (t) { return t.in.length || t.out.length; });   // a row left wholly blank is not a test
+  }).filter(function (t) { return typeof t.fn === 'string' ? t.fn || t.given.length || t.result : t.in.length || t.out.length; });   // a row left wholly blank is not a test
   return { title: $('aTitle').value.replace(/\s+/g, ' ').trim(), text: $('aText').value.trim(), tests: tests, nd: $('aNd').checked, cx: $('aCx').checked };
 }
 function fillForm(f) {
@@ -2034,10 +2066,10 @@ function applyForm() {
   var f = readForm();
   try { localStorage.setItem(AUTHOR_KEY, JSON.stringify(f)); } catch (e) {}
   // a test with no expected output yet is left out of the live Tests panel
-  PROMPT = { title: f.title, text: f.text, tests: f.tests.filter(function (t) { return t.out.length; }) };
+  PROMPT = { title: f.title, text: f.text, tests: f.tests.filter(function (t) { return typeof t.fn === 'string' ? t.fn && t.result !== '' : t.out.length; }) };
   noDecision = f.nd; cpp = !!f.cx; testRes = null; resetRun();
   $('aCount').textContent = '(' + $('aText').value.length + ' of ' + LIMITS.prompt + ')';
-  $('aAdd').disabled = $('aTests').children.length >= LIMITS.tests;
+  $('aAdd').disabled = $('aAddFn').disabled = $('aTests').children.length >= LIMITS.tests;
   $('aNone').hidden = $('aTests').children.length > 0;
   showPrompt(); render();
 }
@@ -2066,6 +2098,7 @@ function exitAuthor() {
 $('author').addEventListener('toggle', function () { if ($('author').open) enterAuthor(); else exitAuthor(); });
 $('author').addEventListener('input', function (ev) { if (ev.target.id !== 'aLoad') formChanged(); });
 $('aAdd').onclick = function () { addTestRow({}); formChanged(); };
+$('aAddFn').onclick = function () { addTestRow({ fn: '', given: [], result: '' }); formChanged(); };
 /* Tab on a list line of the prompt indents it into a sublist, Shift+Tab brings
    it back. On any other line Tab moves on to the next field as usual, so the
    keyboard is never trapped in the box.                                     */
@@ -2104,6 +2137,18 @@ $('aFill').onclick = function () {
   if (problems.length) { aSay('The chart on the canvas cannot run yet. Fix what is listed under Checks first.', 'bad'); return; }
   var c = toChart(), filled = 0, stuck = 0;
   Array.prototype.forEach.call($('aTests').children, function (li, i) {
+    if (li.dataset.kind === 'fn') {               // call the function with the given values and write down what it returns
+      var fnote = li.querySelector('.note'), fname = li.querySelector('.fnName').value.trim(), fr = FLOW.finish(FLOW.startBox(c, fname, linesOf(li.querySelector('.fnGiven').value, true), runOpts()));
+      fnote.textContent = '';
+      if (fr.status === 'done' && fr.result !== undefined) {
+        var v = fr.result; li.querySelector('.fnResult').value = typeof v === 'string' ? (v !== '' && v.trim() === v && FLOW.readValue(v, cpp) === v ? v : '"' + v + '"') : FLOW.show(v); filled++;
+      } else {
+        stuck++;
+        fnote.textContent = fr.status === 'blocked' ? (fr.problems[0] ? fr.problems[0].msg.replace('the test hands it', 'this test hands it') : 'The chart cannot run yet.') : fr.status === 'done' ? fname + ' returns nothing, so there is no result to test. Test it through the whole chart instead.' :
+          fr.status === 'limit' ? 'The function did not finish with these values (it may loop forever).' : 'The function stopped at ' + runLabel(fr.error.box, fr.error.node) + ': ' + fr.error.msg;
+      }
+      return;
+    }
     var ta = li.querySelectorAll('textarea'), note = li.querySelector('.note'), inputs = linesOf(ta[0].value, true);
     var r = FLOW.finish(FLOW.start(c, runOpts({ inputs: inputs })));
     note.textContent = '';
@@ -2112,7 +2157,7 @@ $('aFill').onclick = function () {
   });
   clearTimeout(aTimer); applyForm();
   $('aLinkArea').hidden = true;
-  aSay('Filled the expected output of ' + filled + (filled === 1 ? ' test' : ' tests') + ' from the chart.' + (stuck ? ' ' + stuck + ' could not be run; see the note under each.' : '') + ' Read them over: they are only as right as the chart.', stuck ? 'bad' : 'ok');
+  aSay('Filled in what to expect for ' + filled + (filled === 1 ? ' test' : ' tests') + ' from the chart.' + (stuck ? ' ' + stuck + ' could not be run; see the note under each.' : '') + ' Read them over: they are only as right as the chart.', stuck ? 'bad' : 'ok');
 };
 
 $('aMake').onclick = function () {
@@ -2121,8 +2166,10 @@ $('aMake').onclick = function () {
   $('aLinkArea').hidden = true;
   if (!f.title) { aSay('Give the assignment a title.', 'bad'); $('aTitle').focus(); return; }
   if (!f.text) { aSay('Write the prompt.', 'bad'); $('aText').focus(); return; }
-  f.tests.forEach(function (t) { if (!t.out.length) empty++; });
-  if (empty) { aSay(empty + (empty === 1 ? ' test has' : ' tests have') + ' no expected output. Fill it in (or use the Fill button), or remove the test.', 'bad'); return; }
+  var unnamed = f.tests.filter(function (t) { return typeof t.fn === 'string' && !/^[A-Za-z_][A-Za-z0-9_]*$/.test(t.fn); }).length;
+  if (unnamed) { aSay(unnamed + (unnamed === 1 ? ' function test needs' : ' function tests need') + ' the name of the function to test: letters, digits and _ only.', 'bad'); return; }
+  f.tests.forEach(function (t) { if (typeof t.fn === 'string' ? t.result === '' : !t.out.length) empty++; });
+  if (empty) { aSay(empty + (empty === 1 ? ' test has' : ' tests have') + ' nothing to expect yet. Fill in the expected output or result (or use the Fill button), or remove the test.', 'bad'); return; }
   FLOWPACK.packPrompt(f).then(function (q) {
     var link = location.origin + location.pathname + '#v=1&q=' + q + (f.nd ? '&nd=1' : '') + (f.cx ? '&cx=1' : '') + '&lock=1';
     $('aLink').value = link; $('aLinkArea').hidden = false; $('aCopyMsg').textContent = '';
@@ -2130,7 +2177,7 @@ $('aMake').onclick = function () {
     if (!f.tests.length) notes.push('It has no tests: students build, run and submit, and you assess each chart yourself.');
     else if (problems.length) notes.push('Not checked: the chart on the canvas cannot run.');
     else {
-      var c = toChart(), n = f.tests.filter(function (t) { return FLOW.runTest(c, t, { noDecision: f.nd, cpp: f.cx }).pass; }).length;
+      var c = toChart(), n = f.tests.filter(function (t) { return FLOW.runCase(c, t, { noDecision: f.nd, cpp: f.cx }).pass; }).length;
       notes.push(n === f.tests.length ? 'The chart on the canvas passes all ' + n + ' tests.' : 'Careful: the chart on the canvas passes only ' + n + ' of the ' + f.tests.length + ' tests.');
     }
     aSay('Assignment link made. ' + notes.join(' '), /Careful|Not checked/.test(notes.join(' ')) ? 'bad' : 'ok');

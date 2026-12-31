@@ -184,6 +184,17 @@ test('boxes: damaged links are refused, never half-read', async function () {
   assert.deepStrictEqual(old.boxes, []);
 });
 
+test('a prompt carries tests of one function alongside tests of the whole chart', async function () {
+  var p = { title: 'Largest', text: 'Write largest.', tests: [
+    { in: ['3', '4'], out: ['7'] },
+    { fn: 'largest', given: ['[3, 9, 2]', '5'], result: '9' },
+    { fn: 'greet', given: [], result: '"hi there"' },
+    { in: [], out: [] }] };
+  assert.deepStrictEqual(await PACK.unpackPrompt(await PACK.packPrompt(p)), p);
+  assert.ok(/name is longer than 30/.test(await rejects(PACK.packPrompt({ title: 't', text: 'p', tests: [{ fn: 'x'.repeat(31), given: [], result: '1' }] }), 'long name')));
+  assert.ok(/at most 20 given values/.test(await rejects(PACK.packPrompt({ title: 't', text: 'p', tests: [{ fn: 'f', given: new Array(21).fill('1'), result: '1' }] }), 'many givens')));
+});
+
 test('our deflate is ordinary deflate (so any browser can read any link)', async function () {
   var zlib = require('zlib'), text = PACK.chartToText(SAMPLES.typical['Grade report']().chart);
   var ours = await PACK.packText(text);

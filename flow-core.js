@@ -565,6 +565,26 @@ function coerceInput(v, cpp) {
   return s;
 }
 
+/* A value written in a test (what a function is given, or what it should return): read as an input value is, and a
+   list can be written out too: [3, 1, 2] or ["a", "b"]. A list that cannot be read is left as the text typed. */
+function readValue(v, cpp) {
+  if (typeof v !== 'string' || v.trim()[0] !== '[') return coerceInput(v, cpp);
+  var was = CPP;
+  try {
+    var p = new Parser(tokenize(v), true, null), e = p.expr(); p.finish();
+    if (e.k !== 'list') return v.trim();
+    CPP = !!cpp;
+    return evalExpr(e, Object.create(null), null);
+  } catch (err) { if (err instanceof FlowError) return v.trim(); throw err; }
+  finally { CPP = was; }
+}
+/* are two values the same? Numbers within a hair of each other, lists item by item */
+function sameValue(a, b) {
+  if (isList(a) || isList(b)) return isList(a) && isList(b) && a.length === b.length && a.every(function (x, i) { return sameValue(x, b[i]); });
+  if (isNum(a) && isNum(b)) { var x = nv(a), y = nv(b); return Math.abs(x - y) <= 1e-9 * Math.max(1, Math.abs(x), Math.abs(y)); }
+  return a === b;
+}
+
 /* ================= checking a chart ================= */
 /* compile(chart, opts) -> { nodes, start, problems, boxes: [{ name, nodes, start }], sigs }
    problems: [{ node (index or null), code, msg }], and for a problem inside a
@@ -693,7 +713,8 @@ function start(chart, opts) { return launch(chart, opts || {}, null, []); }
 function launch(chart, opts, entry, given) {
   var c = compile(chart, opts);
   var run = { status: 'running', problems: c.problems, at: null, box: null, vars: Object.create(null), names: [], out: [],
-    steps: 0, changed: [], lastEdge: null, error: null, want: null, depth: 0, result: undefined, cpp: !!opts.cpp, notes: [] };
+    steps: 0, changed: [], lastEdge: null, error: null, want: null, depth: 0, result: undefined, cpp: !!opts.cpp, notes: [],
+    entry: entry === null || entry === undefined ? null : entry };      // entry: the function this run began in (a function test), or null for the whole chart
   var cpp = !!opts.cpp;
   function dead() { run.status = 'blocked'; run.step = run.provide = function () { return run; }; run.frames = function () { return []; }; run.inputsUsed = function () { return 0; }; return run; }
   if (c.problems.length) return dead();
@@ -797,7 +818,7 @@ function launch(chart, opts, entry, given) {
   else {
     var ch = c.boxes[entry], want = ch.nodes[ch.start].ast.length;
     if (given.length !== want) { run.problems = [{ node: null, code: 'givens', msg: ch.name + ' is given ' + values(want) + ', but the test hands it ' + (given.length || 'none') + '.', box: entry }]; return dead(); }
-    enter(entry, given.map(function (g) { return coerceInput(g, cpp); }));
+    enter(entry, given.map(function (g) { return readValue(g, cpp); }));
   }
   return run;
 }
@@ -847,9 +868,29 @@ function runBoxTest(chart, test, opts) {
   else if (run.status === 'error') res.why = 'error';
   else if (run.status === 'limit') res.why = 'limit';
   else if (run.result === undefined) res.why = 'no-result';
-  else if (kindOf(run.result) !== kindOf(coerceInput(test.result)) || !sameLine(fmt(run.result), fmt(coerceInput(test.result)))) res.why = 'mismatch';
+  else if (!sameValue(run.result, readValue(test.result, o.cpp))) res.why = 'mismatch';
   else res.pass = true;
   return res;
+}
+/* A test is one of two kinds:
+     { in: [values], out: [lines] }               the whole chart: what is typed, and what it should write
+     { fn: name, given: [values], result: value } one function, called with those values: what it should return
+   runCase(chart, test, opts) runs either kind -> the result of runTest or runBoxTest, and for a function test also
+   fn: true, gotText and wantText (the two values as they would be shown), call (how the call reads: max2(3, 9)). */
+function isFnTest(t) { return !!t && typeof t.fn === 'string'; }
+function callText(t, cpp) { return t.fn + '(' + (t.given || []).map(function (g) { return show(readValue(g, cpp)); }).join(', ') + ')'; }
+function runCase(chart, test, opts) {
+  if (!isFnTest(test)) return runTest(chart, test, opts);
+  var cpp = !!(opts && opts.cpp), r = runBoxTest(chart, { box: test.fn, given: test.given, result: test.result }, opts);
+  r.fn = true; r.call = callText(test, cpp);
+  r.wantText = show(readValue(test.result, cpp)); r.gotText = r.got === undefined ? '' : show(r.got);
+  return r;
+}
+/* a run to step through for either kind of test (opts as for start) */
+function startCase(chart, test, opts) {
+  opts = opts || {};
+  if (!isFnTest(test)) { var o = {}; for (var k in opts) o[k] = opts[k]; o.inputs = test.in || []; return start(chart, o); }
+  return startBox(chart, test.fn, test.given || [], opts);
 }
 
 /* ================= the chart as Mermaid text =================
@@ -876,6 +917,6 @@ function toMermaid(chart) {
 }
 
 var FLOW = { BUILTINS: Object.keys(BUILTIN_NAME).map(function (k) { return BUILTIN_NAME[k]; }), setRandom: function (fn) { rand = fn || Math.random; }, toMermaid: toMermaid, startBox: startBox, runBoxTest: runBoxTest, DEPTH_LIMIT: DEPTH_LIMIT, STEP_LIMIT: STEP_LIMIT, PORTS: PORTS, parseNode: parseNode, compile: compile, check: check, start: start, finish: finish,
-  runTest: runTest, compareOutput: compareOutput, coerceInput: coerceInput, fmt: fmt, show: show, LIST_MAX: LIST_MAX, evalExpr: evalExpr };
+  runTest: runTest, runCase: runCase, startCase: startCase, isFnTest: isFnTest, callText: callText, readValue: readValue, sameValue: sameValue, compareOutput: compareOutput, coerceInput: coerceInput, fmt: fmt, show: show, LIST_MAX: LIST_MAX, evalExpr: evalExpr };
 if (typeof module !== 'undefined' && module.exports) module.exports = FLOW; else root.FLOW = FLOW;
 })(typeof window !== 'undefined' ? window : this);

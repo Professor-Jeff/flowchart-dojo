@@ -327,6 +327,34 @@ TEST CASES
   3.0 match.
 - A test fails if the chart asks for more input than the case supplies,
   hits a run error, or reaches the step limit.
+- TESTS OF ONE FUNCTION (built December 2026). A test can check a single
+  function instead of the whole chart: the function's name, the values
+  it is given, and the value it should return. Nothing is typed in and
+  what the function writes is not compared.
+  - The student sees the call and the expected value: largest([3, 9, 2])
+    expect 9. A failing test also shows the value returned.
+  - It passes when the chart has a function of exactly that name
+    (capitals included) that returns that value. Numbers match within a
+    hair; a number is not the text of that number; lists match item by
+    item.
+  - The reasons it can fail are each said: no function of that name yet;
+    the function takes a different number of values; it returns nothing;
+    it returned a different value; it stopped with an error; it did not
+    finish.
+  - "Step through" walks through the function alone, starting in its tab
+    with the given values already in its variables, and ends "largest
+    returned 9".
+  - Values are written as an input value is (5, "text", true), and a
+    list can be written out: [3, 1, 2]. Under C++ arithmetic 7.0 is a
+    decimal.
+  - In the instructor form: "Add a function test" beside "Add a test".
+    The Fill button calls the function on the reference chart and writes
+    down what it returns. The two kinds can be mixed, up to 8 in all.
+  - In the link: a function test is a test record with three parts
+    (name, given values, result) where a whole-chart test has two.
+  - Not covered: a function that returns nothing (test it through the
+    whole chart), and a function whose job is to change a list it was
+    handed.
 - In version 1 all test cases are visible to the student. They act as
   worked examples of what the prompt is asking for.
 - Each test has a "Step through" button that starts a run with that
