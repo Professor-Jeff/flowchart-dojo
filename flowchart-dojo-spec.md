@@ -525,10 +525,29 @@ not collide with fields dojo-core.js already gives meaning to):
   Submitting with failing tests or warnings is allowed, with a notice.
 
 As built
-- Link order: v, b, s, q, nd, lock, t0, name, p, at, a, then the seal z.
-  Every field is covered by the seal, so changing the name, a time, the
-  prompt or the chart by hand shows "This link was edited after it was
-  created" when the link is opened.
+- Link order: v, b, s, q, nd, cx, fr, lock, t0, name, p, at, ed, bk, sr, a,
+  then the seal z.
+- THE SEAL (flow-seal.js; rebuilt 31 December 2026 after adding the fr
+  field made every earlier submission read as "edited").
+    - It covers every field the link HAS, sorted by name, each value
+      percent-encoded. A field the link does not carry plays no part, so
+      adding a field to the format never changes the seal of an earlier
+      link. Adding, removing or changing a field by hand still does.
+    - It carries a version: z = <version>.<checksum>, now version 2.
+      Changing how the sealed text is built needs a new version, with
+      the old version's code kept so old links still check.
+    - Opening a submission gives one of four results: intact; does not
+      match; missing; or "can't be checked" for a version the page does
+      not know. The last is worded neutrally and is never shown as a
+      mismatch. Links made before versions existed fall here.
+    - A mismatch says the seal does not match and to ask for the work
+      again. It does not say the link was edited: the seal catches
+      casual changes only, and a link cut short in copying fails it too.
+    - flow-seal.test.js holds FROZEN links, one for each optional field.
+      They must keep checking for ever; a failure there means a change
+      would break links already handed in.
+    - Once students are using the page, avoid releasing a change that
+      touches the seal during a term.
 - The seal key is this dojo's own (not shared with the other dojos), so a
   seal from another dojo cannot be reused here.
 - t0 is kept per prompt in the browser's local storage, set the first

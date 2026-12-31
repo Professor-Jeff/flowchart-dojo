@@ -188,6 +188,7 @@
   #summary th { text-align: left; font-weight: 400; color: var(--muted); padding: .12rem 1rem .12rem 0; vertical-align: top; white-space: nowrap; }
   #summary td { padding: .12rem 0; }
   #summary .good { color: var(--ok); font-weight: 600; } #summary .warn { color: var(--bad); font-weight: 600; }
+  .fb.note { background: #f3f4f6; border: 1px solid #c9ced6; border-radius: 8px; padding: .5rem .7rem; margin-bottom: .6rem; }
   .fb.bad { background: #fff1f0; border: 1px solid #f1c0bb; color: var(--bad); border-radius: 8px; padding: .5rem .7rem; margin-bottom: .6rem; }
   body.ro #moreBtn, body.demo #moreBtn, body.ro #fprgBtn, body.demo #fprgBtn, body.ro #importNote, body.demo #importNote { display: none !important; }
   body.ro #palette, body.ro #undoBtn, body.ro #redoBtn, body.ro #editBtn, body.ro #delBtn, body.ro #resetBtn, body.ro #submitBtn, body.ro #canvasCard .sep,
@@ -443,6 +444,7 @@
 <script src="flow-demo.js?v=5"></script>
 <script src="flow-fprg.js?v=5"></script>
 <script src="flow-md.js?v=3"></script>
+<script src="flow-seal.js?v=1"></script>
 <script>
 (function () {
 'use strict';
@@ -1927,8 +1929,8 @@ function openWork() {
    Everything rides after the # (never sent to a server): the prompt, the
    chart, the name, two timestamps and a seal. Pass/fail is NOT in the link:
    whoever opens it runs the tests again.                                    */
-var FIELDS = ['v', 'b', 's', 'q', 'nd', 'cx', 'fr', 'lock', 't0', 'name', 'p', 'at', 'ed', 'bk', 'sr', 'a'];   // order in the link; all of them are sealed
-var SEALER = DOJO.makeSealer([110, 106, 108, 108, 106, 127, 127, 127, 126, 103, 96, 97, 122, 126, 124, 106, 121, 125, 102, 111].map(function (c) { return String.fromCharCode(c ^ 0x2b); }).join(''), FIELDS);
+var FIELDS = ['v', 'b', 's', 'q', 'nd', 'cx', 'fr', 'lock', 't0', 'name', 'p', 'at', 'ed', 'bk', 'sr', 'a'];   // the fields of a link, in the order they are written
+/* The seal covers the fields a link has, so ADDING a field here is safe. Changing how the seal is built is not: see flow-seal.js. */
 var t0 = '';
 
 function submitNotes() {
@@ -1955,7 +1957,7 @@ $('makeLinkBtn').onclick = function () {
   var shot = docSig();
   FLOWPACK.packChart(toChart()).then(function (a) {
     var q = { v: '1', b: Q.b, s: Q.s, q: Q.q, nd: Q.nd, cx: Q.cx, fr: Q.fr, lock: Q.lock, t0: t0, name: name, p: '1', at: Date.now().toString(36), ed: String(META.e), bk: META.k > BULK || META.s ? String(META.k) : undefined, sr: META.s || undefined, a: a };
-    var link = location.origin + location.pathname + DOJO.buildHash(q, FIELDS, SEALER.seal);
+    var link = location.origin + location.pathname + DOJO.buildHash(q, FIELDS, FLOWSEAL.seal);
     if (link.length > LIMITS.link) {
       $('linkArea').hidden = true; linkSnap = '';
       $('submitWarn').textContent = 'This chart is too big to fit in a link (' + link.length.toLocaleString() + ' characters; the most is ' + LIMITS.link.toLocaleString() + '). Shorten the text in your shapes, then try again.';
@@ -1983,7 +1985,7 @@ $('clearLink').onclick = function (ev) {
 };
 
 /* ================= a submitted chart, opened to look at ================= */
-var sealBad = false, chartBad = false, instructor = false;
+var sealState = 'ok', sealBad = false, chartBad = false, instructor = false;   // sealState: ok, bad, none or unknown (see flow-seal.js)
 function span(ms) {
   var sec = Math.round(ms / 1000), m = Math.floor(sec / 60), h = Math.floor(m / 60), d = Math.floor(h / 24);
   if (sec < 60) return sec + ' seconds';
@@ -1998,7 +2000,8 @@ function renderSummary() {
   box.textContent = ''; box.className = 'card' + (sealBad || chartBad ? ' bad' : '');
   function add(parent, tag, text, cls) { var e = document.createElement(tag); if (text !== undefined) e.textContent = text; if (cls) e.className = cls; parent.appendChild(e); return e; }
   if (chartBad) { add(box, 'div', 'This link is damaged: the chart in it could not be read. Ask for the link to be copied again.', 'fb bad'); return; }
-  if (sealBad) { var w = add(box, 'div', undefined, 'fb bad'); add(w, 'b', '\u26a0 This link was edited after it was created. '); w.appendChild(document.createTextNode('The name, the times, the prompt or the chart may not be what the page produced.')); }
+  if (sealBad) { var w = add(box, 'div', undefined, 'fb bad'); add(w, 'b', sealState === 'none' ? '\u26a0 This link has no seal. ' : '\u26a0 The seal on this link does not match. '); w.appendChild(document.createTextNode('Something in it (the name, the times, the prompt or the chart) is not as the page wrote it. That can happen innocently, for example when a link is cut short in copying. Ask for the work to be submitted again.')); }
+  if (sealState === 'unknown') { var w2 = add(box, 'div', undefined, 'fb note'); add(w2, 'b', 'The seal can\u2019t be checked. '); w2.appendChild(document.createTextNode('This link was made with a different version of the Dojo. The chart and the tests below still work; to get a seal this page can check, ask for the work to be submitted again.')); }
   add(box, 'h2', 'Submitted chart' + (Q.name ? ': ' + Q.name : ''));
   var tb = add(add(box, 'table'), 'tbody');
   function row(k, v, cls) { var tr = add(tb, 'tr'); add(tr, 'th', k); add(tr, 'td', v, cls); }
@@ -2007,7 +2010,7 @@ function renderSummary() {
   if (Q.nd === '1') row('Option', 'no Decision shapes');
   row('Arithmetic', Q.cx === '1' ? 'C++ rules: 7 / 2 is 3, and 7.0 / 2 is 3.5' : 'standard: 7 / 2 is 3.5');
   if (Q.fr === '1') row('Kept', 'in the student\u2019s tab only (shared-computer link)');
-  row('Seal', sealBad ? 'does not match' : 'intact', sealBad ? 'warn' : 'good');
+  row('Seal', sealState === 'ok' ? 'intact' : sealState === 'unknown' ? 'can\u2019t be checked (made with a different version of the Dojo)' : sealState === 'none' ? 'missing' : 'does not match', sealState === 'ok' ? 'good' : sealBad ? 'warn' : '');
   var a = DOJO.toDate(Q.t0), b = DOJO.toDate(Q.at);
   row('First opened', a ? a.toLocaleString() : 'not recorded');
   row('Submitted', b ? b.toLocaleString() : 'not recorded');
@@ -2045,7 +2048,7 @@ function keepWorking() {
 }
 function openSubmission(chart) {
   readOnly = true; document.body.classList.add('ro');
-  sealBad = !SEALER.ok(Q); chartBad = !chart;
+  sealState = FLOWSEAL.check(readHash()); sealBad = sealState === 'bad' || sealState === 'none'; chartBad = !chart;
   fromChart(chart || { nodes: [], edges: [] });
   mark(); sel = null;
   showPrompt(); render(); homeView();
