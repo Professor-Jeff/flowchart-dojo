@@ -521,6 +521,15 @@ not collide with fields dojo-core.js already gives meaning to):
   fr=1 from the address gets the lasting save back (and the submission
   then shows no shared-computer row); a browser's "reopen closed tab" or
   "duplicate tab" can bring a tab's storage back.
+- NAMING (decided 31 December 2026). What the student sees is SHARE, not
+  Submit: the button is "Share...", the panel "Share your chart", the
+  button in it "Create my link", and the instructor's view is headed
+  "Shared chart" with a "Link made" time. Reasons: pressing the button
+  hands nothing in (the link still has to be pasted into Canvas, and the
+  panel says so in bold); and it matches the Share button on the C++ and
+  Python pages. Wording only: the link, its fields and the seal are
+  unchanged. This document and the code still say "submission" for the
+  link that carries a name and a chart.
 - Submit asks for a name, then shows the link with a Copy button.
   Submitting with failing tests or warnings is allowed, with a notice.
 

@@ -154,6 +154,7 @@
   #promptBox h2 { font-size: 1.05rem; margin: 0 0 .2rem; }
   .linkBad { color: var(--bad); font-weight: 600; }
   /* tests */
+  button.share { background: #2e9e44; border-color: #2e9e44; color: #fff; font-weight: 600; }
   button.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
   button.primary:hover:not(:disabled) { background: #1d4ed8; }
   #testSum { font-size: .92rem; font-weight: 600; }
@@ -267,7 +268,7 @@
     <h2 id="pTitle"></h2>
     <div class="prompt" id="pText"></div>
     <p id="backBadge" hidden><b>Picked up where you left off:</b> this is the chart you saved in this browser earlier. <a href="#" id="backReset">Start over</a></p>
-    <p id="freshBadge" hidden><b>Shared-computer link:</b> your chart is kept only while this tab stays open. Create your submission link before you close it.</p>
+    <p id="freshBadge" hidden><b>Shared-computer link:</b> your chart is kept only while this tab stays open. Use Share to get your link before you close it.</p>
     <p id="cppBadge" hidden><b>C++ arithmetic</b> is on: a number written without a decimal point is a whole number, and <code>/</code> between two whole numbers drops the fraction. <code>7 / 2</code> is 3; <code>7.0 / 2</code> is 3.5.</p>
   </div>
   <p class="meta" id="howTo"><b>Drag</b> a shape onto the canvas (or click it), <b>double-click</b> a shape to type in it, and <b>drag from a dot</b> on a shape to another shape to draw an arrow. Then <b>Step</b> through it<span id="howTests">, and <b>Run tests</b></span>. New here? <a href="#demo=1&amp;b=evenodd" target="_blank" rel="noopener" id="demoLink">Watch a demo</a>.</p>
@@ -287,7 +288,7 @@
       </div>
       <div>
         <label style="margin:0">Test cases <span class="meta" style="font-weight:400">Optional. One value per line. Students can see every test.</span></label>
-        <p class="meta" id="aNone" style="margin:.3rem 0 .5rem">No tests. Students build, run and submit their chart, and you assess it yourself. Add a test only when the output can be checked exactly.</p>
+        <p class="meta" id="aNone" style="margin:.3rem 0 .5rem">No tests. Students build, run and share their chart, and you assess it yourself. Add a test only when the output can be checked exactly.</p>
         <ol id="aTests"></ol>
         <div class="row"><button id="aAdd" title="A test of the whole chart: what is typed in, and what it should write">Add a test</button><button id="aAddFn" title="A test of one function: the values it is given, and what it should return. Students see the call, like max2(3, 9).">Add a function test</button><button id="aFill" title="Run the chart on the canvas with each test's inputs and write what it outputs into Expected output">Fill expected output from my chart</button></div>
       </div>
@@ -352,7 +353,7 @@
         <button id="mermaidBtn" title="Copy this chart as Mermaid text, for pasting into notes, Markdown or slides">Copy as Mermaid</button>
         <button id="resetBtn">Start over</button>
         <button id="fprgBtn" title="Open a program saved by Flowgorithm (a .fprg file) as a chart. The file is read on this computer and is not sent anywhere.">Open Flowgorithm file…</button><input type="file" id="fprgFile" accept=".fprg,.xml,text/xml" hidden>
-        <button id="submitBtn" class="primary">Submit…</button>
+        <button id="submitBtn" class="share" title="Get a link to your chart, to hand in or to show someone">&#128228;&nbsp; Share…</button>
       </div>
       <div id="importNote" hidden></div>
       <div id="scroller">
@@ -363,14 +364,14 @@
       </div>
       <div id="status" aria-live="polite"></div>
       <div id="submitBox" hidden>
-        <h3>Submit your chart</h3>
+        <h3>Share your chart</h3>
         <label for="nameInput">Your name, as it appears in Canvas</label>
         <input type="text" id="nameInput" autocomplete="off" maxlength="60">
-        <p class="meta">🔒 Your name stays in this browser. This page never sends it to or stores it on any server; it appears only in the submission link, which you choose to paste into Canvas.</p>
+        <p class="meta">🔒 This page does not save your name or send it anywhere. It appears only in the link, which you choose where to paste.</p>
         <p id="submitWarn"></p>
-        <button id="makeLinkBtn" class="primary">Create my submission link</button>
+        <button id="makeLinkBtn" class="primary">Create my link</button>
         <div id="linkArea" hidden>
-          <p>Copy this link and paste it into your Canvas answer. It holds your chart, so your instructor can open it, step through it and run the tests.</p>
+          <p><b>To hand this in, paste the link into your Canvas answer.</b> Making the link does not hand anything in. The link holds your chart, so whoever opens it can step through it and run the tests.</p>
           <textarea id="submitLink" rows="4" readonly></textarea>
           <div class="row"><button id="copyBtn" class="primary">Copy link</button><button id="openLinkBtn">Open it to check</button></div>
           <p class="meta" id="copyMsg"></p>
@@ -577,7 +578,7 @@ function metaKey(key) { return 'flow_meta|' + key; }
 function saveMeta() { if (readOnly || authoring) return; try { store().setItem(metaKey(workKey), JSON.stringify(META)); } catch (e) {} }
 function readMeta(key) { var m = null; try { m = JSON.parse(store().getItem(metaKey(key))); } catch (e) {} return m && typeof m === 'object' ? { e: Number(m.e) || 0, k: Number(m.k) || 0, s: /^[fldx]$/.test(m.s) ? m.s : '' } : { e: 0, k: 0, s: '' }; }
 function bulkWords(k, src) {
-  return k + (k === 1 ? ' shape was ' : ' shapes were ') + (src === 'f' ? 'opened from a Flowgorithm file' : src === 'l' ? 'carried over from a submitted chart\u2019s link' : src === 'd' ? 'carried over from a demo' : 'added in a single step, not drawn with the page\u2019s tools');
+  return k + (k === 1 ? ' shape was ' : ' shapes were ') + (src === 'f' ? 'opened from a Flowgorithm file' : src === 'l' ? 'carried over from a shared chart\u2019s link' : src === 'd' ? 'carried over from a demo' : 'added in a single step, not drawn with the page\u2019s tools');
 }
 function snap() { return JSON.stringify({ cur: cur, tabs: TABS, meta: META }); }      // everything, which tab was showing, and how it was built
 function docSig() { return JSON.stringify(TABS); }                        // the charts alone: changing tab is not a change to them
@@ -2038,10 +2039,10 @@ var t0 = '';
 
 function submitNotes() {
   var notes = [];
-  if (problems.length) notes.push('Your chart has ' + problems.length + (problems.length === 1 ? ' thing' : ' things') + ' listed under Checks, so it cannot run yet. You can still submit it.');
+  if (problems.length) notes.push('Your chart has ' + problems.length + (problems.length === 1 ? ' thing' : ' things') + ' listed under Checks, so it cannot run yet. You can still share it.');
   else if (PROMPT && PROMPT.tests.length) {
     var c = toChart(), n = PROMPT.tests.filter(function (t) { return FLOW.runCase(c, t, runOpts()).pass; }).length;
-    if (n < PROMPT.tests.length) notes.push('Your chart passes ' + n + ' of the ' + PROMPT.tests.length + ' tests. You can still submit it.');
+    if (n < PROMPT.tests.length) notes.push('Your chart passes ' + n + ' of the ' + PROMPT.tests.length + ' tests. You can still share it.');
   }
   if (META.s || META.k > BULK) notes.push('Your instructor will see that ' + bulkWords(META.k, META.s) + ', not built here a shape at a time.');
   $('submitWarn').textContent = notes.join('\n'); $('submitWarn').className = '';
@@ -2103,9 +2104,9 @@ function renderSummary() {
   box.textContent = ''; box.className = 'card' + (sealBad || chartBad ? ' bad' : '');
   function add(parent, tag, text, cls) { var e = document.createElement(tag); if (text !== undefined) e.textContent = text; if (cls) e.className = cls; parent.appendChild(e); return e; }
   if (chartBad) { add(box, 'div', 'This link is damaged: the chart in it could not be read. Ask for the link to be copied again.', 'fb bad'); return; }
-  if (sealBad) { var w = add(box, 'div', undefined, 'fb bad'); add(w, 'b', sealState === 'none' ? '\u26a0 This link has no seal. ' : '\u26a0 The seal on this link does not match. '); w.appendChild(document.createTextNode('Something in it (the name, the times, the prompt or the chart) is not as the page wrote it. That can happen innocently, for example when a link is cut short in copying. Ask for the work to be submitted again.')); }
-  if (sealState === 'unknown') { var w2 = add(box, 'div', undefined, 'fb note'); add(w2, 'b', 'The seal can\u2019t be checked. '); w2.appendChild(document.createTextNode('This link was made with a different version of the Dojo. The chart and the tests below still work; to get a seal this page can check, ask for the work to be submitted again.')); }
-  add(box, 'h2', 'Submitted chart' + (Q.name ? ': ' + Q.name : ''));
+  if (sealBad) { var w = add(box, 'div', undefined, 'fb bad'); add(w, 'b', sealState === 'none' ? '\u26a0 This link has no seal. ' : '\u26a0 The seal on this link does not match. '); w.appendChild(document.createTextNode('Something in it (the name, the times, the prompt or the chart) is not as the page wrote it. That can happen innocently, for example when a link is cut short in copying. Ask for a new link.')); }
+  if (sealState === 'unknown') { var w2 = add(box, 'div', undefined, 'fb note'); add(w2, 'b', 'The seal can\u2019t be checked. '); w2.appendChild(document.createTextNode('This link was made with a different version of the Dojo. The chart and the tests below still work; to get a seal this page can check, ask for a new link.')); }
+  add(box, 'h2', 'Shared chart' + (Q.name ? ': ' + Q.name : ''));
   var tb = add(add(box, 'table'), 'tbody');
   function row(k, v, cls) { var tr = add(tb, 'tr'); add(tr, 'th', k); add(tr, 'td', v, cls); }
   row('Prompt', PROMPT ? PROMPT.title : linkBad ? 'could not be read' : 'Free drawing (no prompt)', linkBad ? 'warn' : '');
@@ -2116,7 +2117,7 @@ function renderSummary() {
   row('Seal', sealState === 'ok' ? 'intact' : sealState === 'unknown' ? 'can\u2019t be checked (made with a different version of the Dojo)' : sealState === 'none' ? 'missing' : 'does not match', sealState === 'ok' ? 'good' : sealBad ? 'warn' : '');
   var a = DOJO.toDate(Q.t0), b = DOJO.toDate(Q.at);
   row('First opened', a ? a.toLocaleString() : 'not recorded');
-  row('Submitted', b ? b.toLocaleString() : 'not recorded');
+  row('Link made', b ? b.toLocaleString() : 'not recorded');
   row('Time between', a && b && b >= a ? span(b - a) : 'not known');
   /* how it was built, as recorded in the browser it was built in */
   var ed = Q.ed === undefined ? null : Number(Q.ed) || 0, bk = Number(Q.bk) || 0, few = ed !== null && totalNodes() > 4 && ed < totalNodes();
@@ -2349,7 +2350,7 @@ $('aMake').onclick = function () {
     var link = location.origin + location.pathname + '#v=1&q=' + q + (f.nd ? '&nd=1' : '') + (f.cx ? '&cx=1' : '') + (f.fr ? '&fr=1' : '') + '&lock=1';
     $('aLink').value = link; $('aLinkArea').hidden = false; $('aCopyMsg').textContent = '';
     var notes = [link.length.toLocaleString() + ' characters.'];
-    if (!f.tests.length) notes.push('It has no tests: students build, run and submit, and you assess each chart yourself.');
+    if (!f.tests.length) notes.push('It has no tests: students build, run and share, and you assess each chart yourself.');
     else if (problems.length) notes.push('Not checked: the chart on the canvas cannot run.');
     else {
       var c = toChart(), n = f.tests.filter(function (t) { return FLOW.runCase(c, t, { noDecision: f.nd, cpp: f.cx }).pass; }).length;
